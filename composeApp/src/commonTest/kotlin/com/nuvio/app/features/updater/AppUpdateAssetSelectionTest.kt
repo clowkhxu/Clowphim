@@ -6,6 +6,19 @@ import kotlin.test.assertNull
 
 class AppUpdateAssetSelectionTest {
     @Test
+    fun `selects the renamed Clowphim Windows installer`() {
+        val selected = selectBestUpdateAsset(
+            assets = listOf(asset("Clowphim-Windows-x64-1.0.2.msi")),
+            selector = AppUpdateAssetSelector(
+                fileExtensions = listOf(".msi"),
+                preferredNameFragments = listOf("windows", "x64"),
+            ),
+        )
+
+        assertEquals("Clowphim-Windows-x64-1.0.2.msi", selected?.name)
+    }
+
+    @Test
     fun `selects current architecture installer before other installer assets`() {
         val selected = selectBestUpdateAsset(
             assets = listOf(

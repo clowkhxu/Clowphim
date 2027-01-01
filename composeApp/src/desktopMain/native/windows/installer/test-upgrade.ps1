@@ -9,7 +9,7 @@ if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or (Test-Path -LiteralPath $reg
 
 $root = Join-Path $env:RUNNER_TEMP "MSI test $([guid]::NewGuid())"
 $inputDir = New-Item -ItemType Directory -Path "$root\input"
-$target = "$root\Program Files\Nuvio"
+$target = "$root\Program Files\Clowphim"
 $cleanup = 'RM_RF48431AECBD69377EA800D62616352F20'
 $upgradeCode = '395990ee-9b8a-3548-922c-e7a23a495b8d'
 
@@ -101,13 +101,13 @@ foreach ($version in '1.1.1', '1.1.44') {
     if (Get-ChildItem -LiteralPath $registry | Where-Object { $_.Property -contains $cleanup }) {
         throw 'Upgrade left a recursive cleanup path registered'
     }
-    if ((Test-Path "$previous\app\legacy.jar") -or !(Test-Path "$target\Nuvio.exe")) {
+    if ((Test-Path "$previous\app\legacy.jar") -or !(Test-Path "$target\Clowphim.exe")) {
         throw 'Upgrade did not replace the previous application'
     }
     $extra = "$target\app\unrelated.txt"
     [IO.File]::WriteAllText($extra, 'keep')
     Invoke-Installer /x $Msi "remove-$version"
     Assert-Preserved ($files + $extra)
-    if (Test-Path "$target\Nuvio.exe") { throw 'Uninstall left the application installed' }
+    if (Test-Path "$target\Clowphim.exe") { throw 'Uninstall left the application installed' }
     Write-Host "Upgrade and uninstall from $version preserved all unrelated files"
 }

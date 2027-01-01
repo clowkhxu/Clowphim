@@ -131,9 +131,9 @@ class LinuxUpdateInstallTest {
     @Test
     fun `the jpackage launcher is preferred over the process command`() {
         assertEquals(
-            "/opt/nuvio/bin/Nuvio",
+            "/opt/clowphim/bin/Clowphim",
             linuxLauncherPathFrom(
-                jpackageAppPath = "/opt/nuvio/bin/Nuvio",
+                jpackageAppPath = "/opt/clowphim/bin/Clowphim",
                 processCommand = "/usr/lib/jvm/java-17-openjdk/bin/java",
             ),
         )
@@ -154,10 +154,10 @@ class LinuxUpdateInstallTest {
     @Test
     fun `a real launcher process command is still used when jpackage is silent`() {
         assertEquals(
-            "/opt/nuvio/bin/Nuvio",
+            "/opt/clowphim/bin/Clowphim",
             linuxLauncherPathFrom(
                 jpackageAppPath = "   ",
-                processCommand = "/opt/nuvio/bin/Nuvio",
+                processCommand = "/opt/clowphim/bin/Clowphim",
             ),
         )
     }

@@ -60,8 +60,8 @@ Invoke-Query 'INSERT INTO `InstallExecuteSequence` (`Action`, `Condition`, `Sequ
 Invoke-Query 'INSERT INTO `InstallExecuteSequence` (`Action`, `Condition`, `Sequence`) VALUES (''InstallExecute'', ''NOT Installed'', 1520)'
 Invoke-Query 'UPDATE `InstallExecuteSequence` SET `Sequence` = 1530, `Condition` = ''NOT Installed'' WHERE `Action` = ''RemoveExistingProducts'''
 
-Invoke-Query 'INSERT INTO `CustomAction` (`Action`, `Type`, `Target`) VALUES (''RejectSharedFolder'', 19, ''Choose a dedicated folder named Nuvio, for example C:\Program Files\Nuvio.'')'
-Invoke-Query 'INSERT INTO `InstallExecuteSequence` (`Action`, `Condition`, `Sequence`) VALUES (''RejectSharedFolder'', ''NOT Installed AND NOT (INSTALLDIR ~>> "\Nuvio\")'', 1390)'
+Invoke-Query 'INSERT INTO `CustomAction` (`Action`, `Type`, `Target`) VALUES (''RejectSharedFolder'', 19, ''Choose a dedicated folder named Clowphim, for example C:\Program Files\Clowphim.'')'
+Invoke-Query 'INSERT INTO `InstallExecuteSequence` (`Action`, `Condition`, `Sequence`) VALUES (''RejectSharedFolder'', ''NOT Installed AND NOT (INSTALLDIR ~>> "\Clowphim\")'', 1390)'
 
 Assert-Value 'SELECT `Sequence` FROM `InstallExecuteSequence` WHERE `Action` = ''RemoveExistingProducts''' '1530'
 if ((Invoke-Query 'SELECT `Action` FROM `InstallExecuteSequence`' | Where-Object { $_ -match 'RemoveFoldersEx' }) -or
