@@ -78,6 +78,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.time.Clock
 
 internal val LocalIsControllerNavigationActive = compositionLocalOf<Boolean?> { null }
 
@@ -465,7 +466,7 @@ object ControllerFocusEngine {
                     _focusedNodeId.value = null
                     _focusedNodeSnapshot.value = null
                     pendingRestoredNodeId = targetId
-                    pendingRestoredAt = System.currentTimeMillis()
+                    pendingRestoredAt = Clock.System.now().toEpochMilliseconds()
                     val scope = activeCoroutineScope ?: nodes.values.firstNotNullOfOrNull { it.coroutineScope }
                     pendingRestoreFallbackJob = scope?.launch {
                         var waited = 0L
@@ -544,7 +545,7 @@ object ControllerFocusEngine {
                 )
                 return
             }
-            if (System.currentTimeMillis() - pendingRestoredAt < PENDING_RESTORE_TIMEOUT_MS) return
+            if (Clock.System.now().toEpochMilliseconds() - pendingRestoredAt < PENDING_RESTORE_TIMEOUT_MS) return
         }
 
         if (currentId == node.id) {
