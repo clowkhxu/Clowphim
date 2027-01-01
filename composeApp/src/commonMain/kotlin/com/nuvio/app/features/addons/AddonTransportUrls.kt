@@ -5,6 +5,11 @@ internal fun addonTransportBaseUrl(manifestUrl: String): String =
         .removeSuffix("/manifest.json")
         .encodeUnsafeHttpUrlCharacters()
 
+internal fun isSystemAddonRequestUrl(url: String): Boolean {
+    val baseUrl = addonTransportBaseUrl(SYSTEM_ADDON_MANIFEST_URL)
+    return url.substringBefore("?").startsWith("$baseUrl/")
+}
+
 internal fun buildAddonResourceUrl(
     manifestUrl: String,
     resource: String,

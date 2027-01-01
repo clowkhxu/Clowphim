@@ -141,7 +141,8 @@ private fun SettingsPage.isEnabledByPolicy(): Boolean =
         SettingsPage.PlaybackPlayer -> playerSelectionAvailable
         SettingsPage.PlaybackBuffer -> !isIos && !isDesktop
         SettingsPage.Notifications -> AppFeaturePolicy.notificationsEnabled
-        SettingsPage.Addons, SettingsPage.Plugins -> AppFeaturePolicy.addonPluginManagerEnabled
+        SettingsPage.Plugins, SettingsPage.MediaServers, SettingsPage.MediaServer -> false
+        SettingsPage.Addons -> AppFeaturePolicy.addonPluginManagerEnabled
         else -> true
     }
 
@@ -820,10 +821,7 @@ private fun MobileSettingsScreen(
                 SettingsPage.ContentDiscovery -> contentDiscoveryContent(
                     isTablet = false,
                     showAddonsEntry = AppFeaturePolicy.addonPluginManagerEnabled,
-                    showPluginsEntry = AppFeaturePolicy.pluginsEnabled,
                     onAddonsClick = onAddonsClick,
-                    onPluginsClick = onPluginsClick,
-                    onMediaServersClick = { onPageChange(SettingsPage.MediaServers) },
                     onCatalogsClick = onCatalogsClick,
                     onCollectionsClick = onCollectionsClick,
                 )
@@ -1275,10 +1273,7 @@ private fun TabletSettingsScreen(
                         SettingsPage.ContentDiscovery -> contentDiscoveryContent(
                             isTablet = true,
                             showAddonsEntry = AppFeaturePolicy.addonPluginManagerEnabled,
-                            showPluginsEntry = AppFeaturePolicy.pluginsEnabled,
                             onAddonsClick = { openInlinePage(SettingsPage.Addons) },
-                            onPluginsClick = { openInlinePage(SettingsPage.Plugins) },
-                            onMediaServersClick = { openInlinePage(SettingsPage.MediaServers) },
                             onCatalogsClick = { openInlinePage(SettingsPage.Catalogs) },
                             onCollectionsClick = onCollectionsClick,
                         )

@@ -1,7 +1,5 @@
 package com.nuvio.app.features.settings
 
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.player.AndroidPlaybackEngine
-import com.nuvio.app.features.player.ExternalPlayerApp
 import com.nuvio.app.features.player.ExternalPlayerPlatform
 import com.nuvio.app.features.player.streamAutoPlayFallbackActive
 import com.nuvio.app.features.player.PlayerSettingsRepository
@@ -39,13 +36,12 @@ internal fun PlaybackPlayerSettings(
     settings: PlayerSettingsUiState,
 ) {
     var showExternalPlayerDialog by remember { mutableStateOf(false) }
-    var showExternalPlayerAppDialog by remember { mutableStateOf(false) }
     var showPlaybackEngineDialog by remember { mutableStateOf(false) }
-    var availableExternalPlayers by remember(showExternalPlayerAppDialog, showExternalPlayerDialog) {
+    var availableExternalPlayers by remember(showExternalPlayerDialog) {
         mutableStateOf(ExternalPlayerPlatform.availablePlayers())
     }
-    LaunchedEffect(showExternalPlayerAppDialog, showExternalPlayerDialog) {
-        if (isDesktop && (showExternalPlayerAppDialog || showExternalPlayerDialog)) {
+    LaunchedEffect(showExternalPlayerDialog) {
+        if (isDesktop && showExternalPlayerDialog) {
             availableExternalPlayers = withContext(Dispatchers.Default) {
                 ExternalPlayerPlatform.availablePlayers(refresh = true)
             }
@@ -68,22 +64,6 @@ internal fun PlaybackPlayerSettings(
                     isTablet = isTablet,
                     onClick = { showExternalPlayerDialog = true },
                 )
-                if (isDesktop || (isIos && settings.externalPlayerEnabled)) {
-                    SettingsGroupDivider(isTablet = isTablet)
-                    SettingsNavigationRow(
-                        title = stringResource(Res.string.settings_playback_external_player_app),
-                        description = selectedExternalPlayer?.name
-                            ?: if (isDesktop && availableExternalPlayers.isEmpty()) {
-                                stringResource(Res.string.settings_playback_external_player_custom)
-                            } else if (availableExternalPlayers.isEmpty()) {
-                                stringResource(Res.string.settings_playback_external_player_none_available)
-                            } else {
-                                stringResource(Res.string.settings_playback_not_set)
-                            },
-                        isTablet = isTablet,
-                        onClick = { showExternalPlayerAppDialog = true },
-                    )
-                }
                 val canForward = if (isDesktop) {
                     selectedExternalPlayer?.supportsPlaybackOptions == true
                 } else {
@@ -164,18 +144,6 @@ internal fun PlaybackPlayerSettings(
         )
     }
 
-    if (showExternalPlayerAppDialog) {
-        ExternalPlayerSelectionDialog(
-            players = availableExternalPlayers,
-            selectedPlayerId = settings.externalPlayerId,
-            onPlayerSelected = { playerId ->
-                PlayerSettingsRepository.setExternalPlayerId(playerId)
-                showExternalPlayerAppDialog = false
-            },
-            onDismiss = { showExternalPlayerAppDialog = false },
-        )
-    }
-
     if (showPlaybackEngineDialog) {
         PlaybackEngineDialog(
             selectedEngine = settings.androidPlaybackEngine,
@@ -231,73 +199,6 @@ private fun PlayerPreferenceDialog(
         }
 
         DialogButtons {
-            DialogButton(
-                text = stringResource(Res.string.action_done),
-                onClick = onDismiss,
-            )
-        }
-    }
-}
-
-@Composable
-@OptIn(ExperimentalMaterial3Api::class)
-private fun ExternalPlayerSelectionDialog(
-    players: List<ExternalPlayerApp>,
-    selectedPlayerId: String?,
-    onPlayerSelected: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var invalidPlayer by remember { mutableStateOf(false) }
-    DialogSurface(
-        onDismissRequest = onDismiss,
-        title = stringResource(Res.string.settings_playback_external_player_app),
-    ) {
-        if (players.isEmpty()) {
-            Text(
-                text = stringResource(Res.string.settings_playback_external_player_none_available),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                players.forEach { player ->
-                    val isSelected = player.id == selectedPlayerId
-                    DialogOption(
-                        text = player.name,
-                        description = if (player.supportsPlaybackOptions) null else {
-                            stringResource(Res.string.settings_playback_external_player_basic)
-                        },
-                        selected = isSelected,
-                        onClick = { onPlayerSelected(player.id) },
-                    )
-                }
-            }
-        }
-
-        if (invalidPlayer) {
-            Text(
-                text = stringResource(Res.string.settings_playback_external_player_invalid),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-
-        DialogButtons {
-            if (isDesktop) {
-                val title = stringResource(Res.string.settings_playback_external_player_custom)
-                DialogButton(
-                    text = title,
-                    onClick = {
-                        invalidPlayer = false
-                        runCatching { ExternalPlayerPlatform.chooseCustomPlayer(title) }
-                            .onSuccess { player -> player?.let { onPlayerSelected(it.id) } }
-                            .onFailure { invalidPlayer = true }
-                    },
-                )
-            }
             DialogButton(
                 text = stringResource(Res.string.action_done),
                 onClick = onDismiss,

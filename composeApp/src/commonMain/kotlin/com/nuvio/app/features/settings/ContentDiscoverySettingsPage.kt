@@ -10,14 +10,10 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.collections_header
 import nuvio.composeapp.generated.resources.compose_settings_page_addons
 import nuvio.composeapp.generated.resources.compose_settings_page_catalogs
-import nuvio.composeapp.generated.resources.compose_settings_page_media_servers
-import nuvio.composeapp.generated.resources.compose_settings_page_plugins
 import nuvio.composeapp.generated.resources.settings_content_discovery_addons_description
 import nuvio.composeapp.generated.resources.settings_content_discovery_addons_description_appstore
 import nuvio.composeapp.generated.resources.settings_content_discovery_catalogs_description
 import nuvio.composeapp.generated.resources.settings_content_discovery_collections_description
-import nuvio.composeapp.generated.resources.settings_content_discovery_media_servers_description
-import nuvio.composeapp.generated.resources.settings_content_discovery_plugins_description
 import nuvio.composeapp.generated.resources.settings_content_discovery_section_home
 import nuvio.composeapp.generated.resources.settings_content_discovery_section_sources
 import nuvio.composeapp.generated.resources.settings_content_discovery_section_search
@@ -28,10 +24,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun LazyListScope.contentDiscoveryContent(
     isTablet: Boolean,
     showAddonsEntry: Boolean,
-    showPluginsEntry: Boolean,
     onAddonsClick: () -> Unit,
-    onPluginsClick: () -> Unit,
-    onMediaServersClick: () -> Unit,
     onCatalogsClick: () -> Unit,
     onCollectionsClick: () -> Unit,
 ) {
@@ -57,40 +50,24 @@ internal fun LazyListScope.contentDiscoveryContent(
         }
     }
 
-    item {
+    if (showAddonsEntry) item {
         SettingsSection(
             title = stringResource(Res.string.settings_content_discovery_section_sources),
             isTablet = isTablet,
         ) {
             SettingsGroup(isTablet = isTablet) {
-                if (showAddonsEntry) {
-                    SettingsNavigationRow(
-                        title = stringResource(Res.string.compose_settings_page_addons),
-                        description = stringResource(
-                            if (AppFeaturePolicy.personalMediaAddonCopyEnabled) {
-                                Res.string.settings_content_discovery_addons_description_appstore
-                            } else {
-                                Res.string.settings_content_discovery_addons_description
-                            },
-                        ),
-                        isTablet = isTablet,
-                        onClick = onAddonsClick,
-                    )
-                }
                 SettingsNavigationRow(
-                    title = stringResource(Res.string.compose_settings_page_media_servers),
-                    description = stringResource(Res.string.settings_content_discovery_media_servers_description),
+                    title = stringResource(Res.string.compose_settings_page_addons),
+                    description = stringResource(
+                        if (AppFeaturePolicy.personalMediaAddonCopyEnabled) {
+                            Res.string.settings_content_discovery_addons_description_appstore
+                        } else {
+                            Res.string.settings_content_discovery_addons_description
+                        },
+                    ),
                     isTablet = isTablet,
-                    onClick = onMediaServersClick,
+                    onClick = onAddonsClick,
                 )
-                if (showPluginsEntry) {
-                    SettingsNavigationRow(
-                        title = stringResource(Res.string.compose_settings_page_plugins),
-                        description = stringResource(Res.string.settings_content_discovery_plugins_description),
-                        isTablet = isTablet,
-                        onClick = onPluginsClick,
-                    )
-                }
             }
         }
     }

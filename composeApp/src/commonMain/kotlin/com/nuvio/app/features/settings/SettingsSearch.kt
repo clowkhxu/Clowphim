@@ -116,7 +116,6 @@ internal fun settingsSearchEntries(
     val posterStylePage = stringResource(Res.string.compose_settings_page_poster_customization)
     val hoverPreviewPage = stringResource(Res.string.compose_settings_page_hover_preview)
     val addonsPage = stringResource(Res.string.compose_settings_page_addons)
-    val pluginsPage = stringResource(Res.string.compose_settings_page_plugins)
     val collectionsPage = stringResource(Res.string.collections_header)
     val catalogsPage = stringResource(Res.string.compose_settings_page_catalogs)
     val tmdbPage = stringResource(Res.string.compose_settings_page_tmdb_enrichment)
@@ -537,20 +536,6 @@ internal fun settingsSearchEntries(
         )
     }
     addPage(
-        page = SettingsPage.MediaServers,
-        key = "media-servers",
-        title = stringResource(Res.string.compose_settings_page_media_servers),
-        description = stringResource(Res.string.settings_content_discovery_media_servers_description),
-    )
-    if (addonPluginManagerEnabled && pluginsEnabled) {
-        addPage(
-            page = SettingsPage.Plugins,
-            key = "plugins",
-            title = pluginsPage,
-            description = stringResource(Res.string.settings_content_discovery_plugins_description),
-        )
-    }
-    addPage(
         page = SettingsPage.Homescreen,
         key = "home-layout",
         title = homeLayoutPage,
@@ -659,11 +644,6 @@ internal fun settingsSearchEntries(
                         else -> Res.string.settings_playback_external_player_description_android
                     },
                 ),
-                page = SettingsPage.PlaybackPlayer,
-            ) else null,
-            if (externalPlayerSupported && (isIos || isDesktop)) PlaybackSearchRow(
-                "external-player-app",
-                stringResource(Res.string.settings_playback_external_player_app),
                 page = SettingsPage.PlaybackPlayer,
             ) else null,
             if (!isDesktop) PlaybackSearchRow(

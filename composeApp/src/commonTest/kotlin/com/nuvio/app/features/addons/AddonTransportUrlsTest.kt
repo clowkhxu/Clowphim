@@ -2,6 +2,8 @@ package com.nuvio.app.features.addons
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class AddonTransportUrlsTest {
 
@@ -47,6 +49,15 @@ class AddonTransportUrlsTest {
         assertEquals(
             "https://example.test/addon/catalog/movie/popular/skip=0.json?config=one%7Ctwo",
             catalogUrl,
+        )
+    }
+
+    @Test
+    fun `only system addon requests are eligible for account token forwarding`() {
+        assertTrue(isSystemAddonRequestUrl("https://k08.cuongquocdongvat.cv/stream/movie/one.json"))
+        assertFalse(isSystemAddonRequestUrl("https://other.example/stream/movie/one.json"))
+        assertFalse(
+            isSystemAddonRequestUrl("https://k08.cuongquocdongvat.cv.evil.example/stream/movie/one.json"),
         )
     }
 }
