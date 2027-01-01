@@ -75,7 +75,7 @@ class SettingsPagesTest {
     }
 
     @Test
-    fun tabletServicesGroupContainsIntegrationsAndTracking() {
+    fun tabletServicesGroupHidesIntegrationsAndKeepsTracking() {
         var opened: SettingsPage? = null
         compose.setContent {
             NuvioTheme {
@@ -88,7 +88,7 @@ class SettingsPagesTest {
                 }
             }
         }
-        compose.onNodeWithText("Integrations").assertIsDisplayed()
+        compose.onNodeWithText("Integrations").assertDoesNotExist()
         compose.onNodeWithText("Tracking").performClick()
         assertEquals(SettingsPage.TraktAuthentication, opened)
         compose.onNodeWithText("Appearance").assertDoesNotExist()
@@ -219,7 +219,6 @@ class SettingsPagesTest {
                 entries = settingsSearchEntries(
                     isTablet = false,
                     pluginsEnabled = true,
-                    supportersContributorsPageEnabled = true,
                     accountDeletionEnabled = true,
                     personalMediaAddonCopyEnabled = true,
                     liquidGlassNativeTabBarSupported = true,

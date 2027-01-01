@@ -73,7 +73,7 @@ class MdbListScrobbleService(
 }
 
 internal const val MDBLIST_MIN_PROGRESS_QUERY_KEY = "min_progress"
-internal const val MDBLIST_SCROBBLE_APP_NAME = "NuvioMobile"
+internal const val MDBLIST_SCROBBLE_APP_NAME = "ClowphimMobile"
 
 private fun JsonObject.withScrobbleApp(): JsonObject = JsonObject(
     this + mapOf(

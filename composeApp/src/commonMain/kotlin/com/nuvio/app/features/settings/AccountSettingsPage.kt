@@ -12,6 +12,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,9 +26,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.core.auth.WorkerUser
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.build.AppFeaturePolicy
+import com.nuvio.app.core.format.formatLocalDateTime
 import com.nuvio.app.core.ui.NuvioPrimaryButton
 import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.core.ui.NuvioSurfaceCard
@@ -43,6 +46,13 @@ import nuvio.composeapp.generated.resources.settings_account_delete_account_desc
 import nuvio.composeapp.generated.resources.settings_account_delete_confirm_message
 import nuvio.composeapp.generated.resources.settings_account_delete_confirm_title
 import nuvio.composeapp.generated.resources.settings_account_email
+import nuvio.composeapp.generated.resources.settings_account_expiry
+import nuvio.composeapp.generated.resources.settings_account_expiry_none
+import nuvio.composeapp.generated.resources.settings_account_expiry_unavailable
+import nuvio.composeapp.generated.resources.settings_account_plan
+import nuvio.composeapp.generated.resources.settings_account_plan_free
+import nuvio.composeapp.generated.resources.settings_account_plan_vip
+import nuvio.composeapp.generated.resources.settings_account_status_refresh_failed
 import nuvio.composeapp.generated.resources.settings_account_not_signed_in
 import nuvio.composeapp.generated.resources.settings_account_sign_out
 import nuvio.composeapp.generated.resources.settings_account_sign_out_confirm_message
@@ -70,11 +80,31 @@ private fun AccountSettingsBody(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var isDeletingAccount by remember { mutableStateOf(false) }
     var deleteErrorMessage by remember { mutableStateOf<String?>(null) }
+    var workerUser by remember { mutableStateOf(AuthRepository.currentWorkerUser()) }
+    var workerRefreshError by remember { mutableStateOf(false) }
     val deleteAccountFallbackMessage = stringResource(Res.string.auth_account_deletion_failed)
     val account = authState as? AuthState.Authenticated
     val canDeleteAccount = AppFeaturePolicy.accountDeletionEnabled &&
         account != null &&
         !account.isWorkerAccount
+
+    LaunchedEffect(account?.userId, account?.isWorkerAccount) {
+        workerUser = if (account?.isWorkerAccount == true) {
+            AuthRepository.currentWorkerUser()
+        } else {
+            null
+        }
+        workerRefreshError = false
+        if (account?.isWorkerAccount == true) {
+            try {
+                workerUser = AuthRepository.refreshCurrentWorkerUser()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                workerRefreshError = true
+            }
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         NuvioSurfaceCard {
@@ -103,6 +133,39 @@ private fun AccountSettingsBody(
                             label = stringResource(Res.string.settings_account_email),
                             value = email,
                         )
+                    }
+                    if (state.isWorkerAccount) {
+                        workerUser?.let { user ->
+                            Spacer(modifier = Modifier.height(8.dp))
+                            AccountInfoRow(
+                                label = stringResource(Res.string.settings_account_plan),
+                                value = stringResource(
+                                    if (user.isVipAccount()) {
+                                        Res.string.settings_account_plan_vip
+                                    } else {
+                                        Res.string.settings_account_plan_free
+                                    },
+                                ),
+                                valueColor = if (user.isVipAccount()) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            AccountInfoRow(
+                                label = stringResource(Res.string.settings_account_expiry),
+                                value = user.expiryDisplayValue(),
+                            )
+                        }
+                        if (workerRefreshError) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(Res.string.settings_account_status_refresh_failed),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
                 }
                 else -> {
@@ -175,6 +238,18 @@ private fun AccountSettingsBody(
         },
     )
 }
+
+@Composable
+private fun WorkerUser.expiryDisplayValue(): String {
+    if (!isVipAccount()) return stringResource(Res.string.settings_account_expiry_unavailable)
+    val expiresAt = vipExpiresAt ?: return stringResource(Res.string.settings_account_expiry_none)
+    if (expiresAt <= 0L) return stringResource(Res.string.settings_account_expiry_none)
+    val expiresAtEpochMs = if (expiresAt < 10_000_000_000L) expiresAt * 1_000L else expiresAt
+    return formatLocalDateTime(expiresAtEpochMs)
+}
+
+private fun WorkerUser.isVipAccount(): Boolean =
+    isVip || plan.equals("vip", ignoreCase = true)
 
 @Composable
 private fun DeleteAccountCard(

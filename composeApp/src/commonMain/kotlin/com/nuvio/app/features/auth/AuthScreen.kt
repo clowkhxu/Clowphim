@@ -537,8 +537,7 @@ private fun AuthLargeLayout(
             horizontalAlignment = Alignment.Start,
         ) {
             AppBrandWordmark(
-                contentDescription = null,
-                modifier = Modifier.height(60.dp * scale),
+                height = 60.dp * scale,
             )
             Spacer(modifier = Modifier.height(32.dp * scale))
             Text(
@@ -637,8 +636,7 @@ private fun AuthBrandLockup(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AppBrandWordmark(
-            contentDescription = null,
-            modifier = Modifier.height(logoHeight),
+            height = logoHeight,
         )
         Spacer(modifier = Modifier.height(14.dp))
         Text(

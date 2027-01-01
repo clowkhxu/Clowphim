@@ -9,7 +9,7 @@ actual object AppFeaturePolicy {
     actual val pluginsEnabled: Boolean = true
     actual val downloadsEnabled: Boolean = false
     actual val notificationsEnabled: Boolean = false
-    actual val supportersContributorsPageEnabled: Boolean = true
+    actual val supportersContributorsPageEnabled: Boolean = false
     actual val donationActionsEnabled: Boolean = true
     actual val donationProgressEnabled: Boolean = false
     actual val accountDeletionEnabled: Boolean = false

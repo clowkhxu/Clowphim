@@ -77,7 +77,6 @@ internal fun MemberTier.badgeStyle(): MemberBadgeStyle = when (this) {
 internal fun MemberBrandWordmark(
     height: Dp,
     modifier: Modifier = Modifier,
-    contentDescription: String? = null,
 ) {
     val access by remember {
         MemberAccessRepository.ensureStarted()
@@ -89,8 +88,7 @@ internal fun MemberBrandWordmark(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppBrandWordmark(
-            modifier = Modifier.height(height),
-            contentDescription = contentDescription,
+            height = height,
         )
         val tier = access.tier
         AnimatedVisibility(

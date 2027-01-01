@@ -229,6 +229,34 @@ object AuthRepository {
     internal fun currentWorkerToken(): String? =
         workerSession?.token?.takeIf { (state.value as? AuthState.Authenticated)?.isWorkerAccount == true }
 
+    internal fun currentWorkerUser(): WorkerUser? =
+        workerSession?.user?.takeIf { (state.value as? AuthState.Authenticated)?.isWorkerAccount == true }
+
+    internal suspend fun refreshCurrentWorkerUser(): WorkerUser? {
+        val session = workerSession?.takeIf {
+            (state.value as? AuthState.Authenticated)?.isWorkerAccount == true
+        } ?: return null
+        val result = try {
+            WorkerAuthClient.me(session.token)
+        } catch (error: WorkerAuthException) {
+            if (error.statusCode != 401 && error.statusCode != 404) throw error
+            if (workerSession == session) {
+                AuthStorage.clearWorkerSession()
+                workerSession = null
+                _state.value = AuthState.Unauthenticated
+            }
+            return null
+        }
+        val refreshed = session.copy(user = result.user)
+        if (workerSession == session) {
+            AuthStorage.saveWorkerSession(workerSessionJson.encodeToString(refreshed))
+            workerSession = refreshed
+            publishWorkerSession(refreshed)
+            return refreshed.user
+        }
+        return currentWorkerUser()
+    }
+
     suspend fun signOut(): Result<Unit> {
         _error.value = null
         val anonymousRead = runCatching { AuthStorage.loadAnonymousUserId() }

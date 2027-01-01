@@ -171,7 +171,6 @@ import com.nuvio.app.features.settings.AddonsSettingsScreen
 import com.nuvio.app.features.settings.ContinueWatchingSettingsScreen
 import com.nuvio.app.features.settings.HomescreenSettingsScreen
 import com.nuvio.app.features.settings.CatalogsSettingsScreen
-import com.nuvio.app.features.settings.LicensesAttributionsSettingsScreen
 import com.nuvio.app.features.settings.MetaScreenSettingsScreen
 import com.nuvio.app.features.settings.PluginsSettingsScreen
 import com.nuvio.app.features.settings.SupportersContributorsSettingsScreen
@@ -1939,7 +1938,7 @@ internal fun MainAppContent(
                 }
                 entry<LicensesAttributionsSettingsRoute> { route ->
                     SettingsDestination(route, navController) { onBack ->
-                        LicensesAttributionsSettingsScreen(onBack = onBack)
+                        LaunchedEffect(Unit) { onBack() }
                     }
                 }
                 entry<CollectionsRoute> { route ->

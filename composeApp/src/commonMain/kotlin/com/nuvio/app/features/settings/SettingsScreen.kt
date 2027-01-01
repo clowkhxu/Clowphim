@@ -134,7 +134,7 @@ private fun watchPartyRow(onClick: () -> Unit): (() -> Unit)? {
 
 private fun SettingsPage.isEnabledByPolicy(): Boolean =
     when (this) {
-        SettingsPage.SupportersContributors -> AppFeaturePolicy.supportersContributorsPageEnabled
+        SettingsPage.SupportersContributors, SettingsPage.LicensesAttributions, SettingsPage.Integrations -> false
         SettingsPage.PlaybackP2p -> P2pSettingsRepository.isVisible
         SettingsPage.Usenet, SettingsPage.UsenetSorting, SettingsPage.UsenetDiagnostics, SettingsPage.UsenetStats ->
             UsenetRepository.isSupported
@@ -706,7 +706,6 @@ private fun MobileSettingsScreen(
                                 pluginsEnabled = AppFeaturePolicy.pluginsEnabled,
                                 notificationsEnabled = AppFeaturePolicy.notificationsEnabled,
                                 externalPlayerSupported = AppFeaturePolicy.externalPlayerSupported,
-                                supportersContributorsPageEnabled = AppFeaturePolicy.supportersContributorsPageEnabled,
                                 accountDeletionEnabled = AppFeaturePolicy.accountDeletionEnabled,
                                 personalMediaAddonCopyEnabled = AppFeaturePolicy.personalMediaAddonCopyEnabled,
                                 liquidGlassNativeTabBarSupported = liquidGlassNativeTabBarSupported,
@@ -787,11 +786,8 @@ private fun MobileSettingsScreen(
                 )
                 SettingsPage.About -> aboutSettingsContent(
                     isTablet = false,
-                    onSupportersContributorsClick = onSupportersContributorsClick,
-                    onLicensesAttributionsClick = onLicensesAttributionsClick,
                     onCheckForUpdatesClick = onCheckForUpdatesClick,
                     onTestUpdateBannerClick = onTestUpdateBannerClick,
-                    showSupportersContributorsPage = AppFeaturePolicy.supportersContributorsPageEnabled,
                 )
                 SettingsPage.Advanced -> advancedSettingsContent(
                     isTablet = false,
@@ -1157,7 +1153,6 @@ private fun TabletSettingsScreen(
                                         pluginsEnabled = AppFeaturePolicy.pluginsEnabled,
                                         notificationsEnabled = AppFeaturePolicy.notificationsEnabled,
                                         externalPlayerSupported = AppFeaturePolicy.externalPlayerSupported,
-                                        supportersContributorsPageEnabled = AppFeaturePolicy.supportersContributorsPageEnabled,
                                         accountDeletionEnabled = AppFeaturePolicy.accountDeletionEnabled,
                                         personalMediaAddonCopyEnabled = AppFeaturePolicy.personalMediaAddonCopyEnabled,
                                         liquidGlassNativeTabBarSupported = liquidGlassNativeTabBarSupported,
@@ -1239,11 +1234,8 @@ private fun TabletSettingsScreen(
                         )
                         SettingsPage.About -> aboutSettingsContent(
                             isTablet = true,
-                            onSupportersContributorsClick = { openInlinePage(SettingsPage.SupportersContributors) },
-                            onLicensesAttributionsClick = { openInlinePage(SettingsPage.LicensesAttributions) },
                             onCheckForUpdatesClick = onCheckForUpdatesClick,
                             onTestUpdateBannerClick = onTestUpdateBannerClick,
-                            showSupportersContributorsPage = AppFeaturePolicy.supportersContributorsPageEnabled,
                         )
                         SettingsPage.Advanced -> advancedSettingsContent(
                             isTablet = true,
