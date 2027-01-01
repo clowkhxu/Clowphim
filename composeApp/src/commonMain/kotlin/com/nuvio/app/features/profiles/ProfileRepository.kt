@@ -3,6 +3,9 @@ package com.nuvio.app.features.profiles
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
+import com.nuvio.app.core.auth.WorkerAuthClient
+import com.nuvio.app.core.auth.WorkerAuthException
+import com.nuvio.app.core.auth.WorkerProfile
 import com.nuvio.app.core.auth.isAnonymous
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.core.poster.CustomPosterUrlRepository
@@ -137,6 +140,9 @@ object ProfileRepository {
             }
             return _state.value.profiles
         }
+        if (authState is AuthState.Authenticated && authState.isWorkerAccount) {
+            return pullWorkerProfiles(authState)
+        }
         return try {
             val result = SupabaseProvider.client.postgrest.rpc("sync_pull_profiles")
             val profiles = result.decodeList<NuvioProfile>().sortedBy { it.profileIndex }
@@ -163,6 +169,126 @@ object ProfileRepository {
             }
             null
         }
+    }
+
+    private suspend fun pullWorkerProfiles(
+        authState: AuthState.Authenticated,
+    ): List<NuvioProfile>? {
+        val token = AuthRepository.currentWorkerToken() ?: return null
+        return try {
+            val remoteProfiles = WorkerAuthClient.profiles(token)
+            if (AuthRepository.state.value != authState) return null
+            applyWorkerProfiles(remoteProfiles, authState.userId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (AuthRepository.state.value != authState) return null
+            log.e(e) { "Failed to pull Worker profiles" }
+            if (!_state.value.isLoaded) {
+                _state.value = _state.value.copy(isLoaded = true)
+            }
+            null
+        }
+    }
+
+    private fun applyWorkerProfiles(
+        remoteProfiles: List<WorkerProfile>,
+        userId: String,
+    ): List<NuvioProfile> {
+        val previousById = _state.value.profiles
+            .filter { it.id.isNotBlank() }
+            .associateBy { it.id }
+        val hasDefault = remoteProfiles.any(WorkerProfile::isDefault)
+        val usedIndexes = mutableSetOf<Int>()
+        val profiles = remoteProfiles
+            .sortedWith(compareByDescending<WorkerProfile> { it.isDefault }.thenBy { it.createdAt }.thenBy { it.id })
+            .mapIndexedNotNull { index, remote ->
+                val previous = previousById[remote.id]
+                val isDefault = remote.isDefault || (!hasDefault && index == 0)
+                val profileIndex = when {
+                    isDefault && 1 !in usedIndexes -> 1
+                    else -> previous?.profileIndex
+                        ?.takeIf { it in 1..MAX_PROFILES && it !in usedIndexes }
+                        ?: (1..MAX_PROFILES).firstOrNull { it !in usedIndexes }
+                } ?: return@mapIndexedNotNull null
+
+                usedIndexes += profileIndex
+                workerProfileToNuvioProfile(
+                    remote = remote,
+                    profileIndex = profileIndex,
+                    userId = userId,
+                    previous = previous,
+                )
+            }
+            .sortedBy(NuvioProfile::profileIndex)
+
+        publishProfiles(profiles)
+        return profiles
+    }
+
+    private fun workerProfileToNuvioProfile(
+        remote: WorkerProfile,
+        profileIndex: Int,
+        userId: String,
+        previous: NuvioProfile?,
+    ): NuvioProfile {
+        val avatarUrl = normalizedAvatarUrl(remote.avatarUrl) ?: previous?.avatarUrl
+        val avatar = avatarUrl?.let { url ->
+            AvatarRepository.avatars.value.firstOrNull { item ->
+                normalizedAvatarUrl(item.storagePath) == url || normalizedAvatarUrl(avatarImageUrl(item)) == url
+            }
+        }
+        val avatarId = avatar?.id
+            ?: previous?.takeIf { it.avatarUrl == avatarUrl }?.avatarId
+        val avatarColor = avatar?.bgColor
+            ?: previous?.avatarColorHex
+            ?: PROFILE_COLORS[(profileIndex - 1) % PROFILE_COLORS.size]
+        val createdAt = remote.createdAt.takeIf { it > 0 }?.toString() ?: previous?.createdAt.orEmpty()
+        val updatedAt = remote.updatedAt.takeIf { it > 0 }?.toString() ?: previous?.updatedAt.orEmpty()
+
+        return previous?.copy(
+            id = remote.id,
+            userId = userId,
+            profileIndex = profileIndex,
+            name = remote.name,
+            avatarColorHex = avatarColor,
+            avatarId = avatarId,
+            avatarUrl = avatarUrl,
+            usesPrimaryAddons = remote.usesPrimaryAddons,
+            createdAt = createdAt,
+            updatedAt = updatedAt,
+        ) ?: NuvioProfile(
+            id = remote.id,
+            userId = userId,
+            profileIndex = profileIndex,
+            name = remote.name,
+            avatarColorHex = avatarColor,
+            avatarId = avatarId,
+            avatarUrl = avatarUrl,
+            usesPrimaryAddons = remote.usesPrimaryAddons,
+            createdAt = createdAt,
+            updatedAt = updatedAt,
+        )
+    }
+
+    private fun resolveWorkerAvatarUrl(avatarId: String?, customAvatarUrl: String?): String? {
+        normalizedAvatarUrl(customAvatarUrl)?.let { return it }
+        val selected = avatarId?.let { id -> AvatarRepository.avatars.value.firstOrNull { it.id == id } }
+            ?: return null
+        return normalizedAvatarUrl(selected.storagePath)
+            ?: normalizedAvatarUrl(avatarImageUrl(selected))
+    }
+
+    private fun publishProfiles(profiles: List<NuvioProfile>) {
+        val activeProfile = profiles.find { it.profileIndex == activeProfileIndex } ?: profiles.firstOrNull()
+        if (activeProfile != null) activeProfileIndex = activeProfile.profileIndex
+        _state.value = _state.value.copy(
+            profiles = profiles,
+            isLoaded = true,
+            activeProfile = activeProfile,
+        )
+        syncPinCache(profiles)
+        persist()
     }
 
     suspend fun preload(profileIndex: Int) {
@@ -272,6 +398,43 @@ object ProfileRepository {
         val nextIndex = (1..MAX_PROFILES).firstOrNull { it !in occupiedIndexes }
             ?: return@withLock ProfileCreationResult.LimitReached
 
+        if (authState.isWorkerAccount) {
+            val token = AuthRepository.currentWorkerToken()
+                ?: return@withLock ProfileCreationResult.SignInRequired
+            return@withLock try {
+                val created = WorkerAuthClient.createProfile(
+                    token = token,
+                    name = name,
+                    avatarUrl = resolveWorkerAvatarUrl(avatarId, avatarUrl),
+                    usesPrimaryAddons = usesPrimaryAddons,
+                )
+                if (AuthRepository.state.value != authState) {
+                    return@withLock ProfileCreationResult.SignInRequired
+                }
+                val createdProfile = workerProfileToNuvioProfile(
+                    remote = created,
+                    profileIndex = nextIndex,
+                    userId = authState.userId,
+                    previous = null,
+                )
+                publishProfiles((existing + createdProfile).sortedBy(NuvioProfile::profileIndex))
+                pullProfiles()
+                ProfileCreationResult.Created
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: WorkerAuthException) {
+                log.e(e) { "Failed to create Worker profile" }
+                if (e.statusCode == 400 && e.message.contains("Tối đa 6 hồ sơ")) {
+                    ProfileCreationResult.LimitReached
+                } else {
+                    ProfileCreationResult.Failed
+                }
+            } catch (e: Throwable) {
+                log.e(e) { "Failed to create Worker profile" }
+                ProfileCreationResult.Failed
+            }
+        }
+
         val allPayloads = existing.map { profile ->
             ProfilePushPayload(
                 profileIndex = profile.profileIndex,
@@ -310,6 +473,43 @@ object ProfileRepository {
         profileBackgroundUrl: String? = null,
         usesPrimaryAddons: Boolean = false,
     ) {
+        val authState = AuthRepository.state.value as? AuthState.Authenticated
+        if (authState?.isWorkerAccount == true) {
+            val current = _state.value.profiles.firstOrNull { it.profileIndex == profileIndex }
+            val token = AuthRepository.currentWorkerToken()
+            if (current == null || token == null) {
+                log.w { "Unable to update Worker profile $profileIndex: profile or session is missing" }
+                return
+            }
+            try {
+                val updated = WorkerAuthClient.updateProfile(
+                    token = token,
+                    profileId = current.id,
+                    name = name,
+                    avatarUrl = resolveWorkerAvatarUrl(avatarId, avatarUrl),
+                    usesPrimaryAddons = usesPrimaryAddons,
+                )
+                if (AuthRepository.state.value != authState) return
+                val updatedProfile = workerProfileToNuvioProfile(
+                    remote = updated,
+                    profileIndex = profileIndex,
+                    userId = authState.userId,
+                    previous = current,
+                )
+                publishProfiles(
+                    _state.value.profiles.map { profile ->
+                        if (profile.profileIndex == profileIndex) updatedProfile else profile
+                    },
+                )
+                pullProfiles()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                log.e(e) { "Failed to update Worker profile $profileIndex" }
+            }
+            return
+        }
+
         val allPayloads = _state.value.profiles.map { profile ->
             if (profile.profileIndex == profileIndex) {
                 ProfilePushPayload(
@@ -341,6 +541,26 @@ object ProfileRepository {
     }
 
     suspend fun deleteProfile(profileIndex: Int) {
+        val authState = AuthRepository.state.value as? AuthState.Authenticated
+        if (authState?.isWorkerAccount == true) {
+            if (profileIndex == 1) return
+            val profile = _state.value.profiles.firstOrNull { it.profileIndex == profileIndex } ?: return
+            val token = AuthRepository.currentWorkerToken() ?: return
+            try {
+                WorkerAuthClient.deleteProfile(token, profile.id)
+                if (AuthRepository.state.value != authState) return
+                ProfilePinCacheStorage.removePayload(profileIndex)
+                ServerRepository.removeProfile(profileIndex)
+                UsenetRepository.removeProfile(profileIndex)
+                publishProfiles(_state.value.profiles.filterNot { it.profileIndex == profileIndex })
+                pullProfiles()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                log.e(e) { "Failed to delete Worker profile $profileIndex" }
+            }
+            return
+        }
         if (AuthRepository.state.value.isAnonymous) {
             val remaining = _state.value.profiles.filter { it.profileIndex != profileIndex }
             ProfilePinCacheStorage.removePayload(profileIndex)

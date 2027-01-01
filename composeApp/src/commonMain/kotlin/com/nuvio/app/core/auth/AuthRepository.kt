@@ -226,6 +226,9 @@ object AuthRepository {
         )
     }
 
+    internal fun currentWorkerToken(): String? =
+        workerSession?.token?.takeIf { (state.value as? AuthState.Authenticated)?.isWorkerAccount == true }
+
     suspend fun signOut(): Result<Unit> {
         _error.value = null
         val anonymousRead = runCatching { AuthStorage.loadAnonymousUserId() }

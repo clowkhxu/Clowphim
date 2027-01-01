@@ -110,6 +110,8 @@ object ProfileSettingsSync {
 
     suspend fun pull(profileId: Int): Boolean {
         ensureRepositoriesLoaded()
+        val authState = AuthRepository.state.value as? AuthState.Authenticated ?: return false
+        if (authState.isAnonymous || authState.isWorkerAccount) return false
         return syncMutex.withLock {
             if (ProfileRepository.activeProfileId != profileId) {
                 log.d { "pull(profileId=$profileId) — skipped because profile is no longer active" }
@@ -169,6 +171,8 @@ object ProfileSettingsSync {
 
     suspend fun pushCurrentProfileToRemote(): Boolean {
         ensureRepositoriesLoaded()
+        val authState = AuthRepository.state.value as? AuthState.Authenticated ?: return false
+        if (authState.isAnonymous || authState.isWorkerAccount) return false
         return syncMutex.withLock {
             runCatching {
                 val profileId = ProfileRepository.activeProfileId
@@ -223,7 +227,11 @@ object ProfileSettingsSync {
                         return@collect
                     }
                     val authState = AuthRepository.state.value
-                    if (authState !is AuthState.Authenticated || authState.isAnonymous) return@collect
+                    if (
+                        authState !is AuthState.Authenticated ||
+                        authState.isAnonymous ||
+                        authState.isWorkerAccount
+                    ) return@collect
                     if (isApplyingRemoteBlob || isServerSyncInFlight) return@collect
                     if (pushCurrentProfileToRemote()) lastSyncedSignature = signature
                 }

@@ -1,6 +1,9 @@
 package com.nuvio.app.features.profiles
 
 import co.touchlab.kermit.Logger
+import com.nuvio.app.core.auth.AuthRepository
+import com.nuvio.app.core.auth.AuthState
+import com.nuvio.app.core.auth.WorkerAuthClient
 import com.nuvio.app.core.network.ServerConfigurationRepository
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.features.membership.CosmeticEntitlement
@@ -73,9 +76,14 @@ object AvatarRepository {
     private var accessObserverStarted = false
     private var standardFetchInFlight = false
     private var memberFetchInFlight = false
+    private var workerFetchInFlight = false
     private var hasMemberAccess = false
+    private var showingWorkerCatalog = false
+    private var workerCatalogLoaded = false
+    private var workerCatalog = emptyList<AvatarCatalogItem>()
     private var lastStandardRefresh: TimeMark? = null
     private var lastMemberRefresh: TimeMark? = null
+    private var lastWorkerRefresh: TimeMark? = null
 
     suspend fun shareableImageUrl(profile: NuvioProfile): String? {
         val storage = "${ServerConfigurationRepository.active.value.backendUrl}/storage/v1/object/"
@@ -93,6 +101,13 @@ object AvatarRepository {
     }
 
     suspend fun fetchAvatars() {
+        if (isWorkerAccount()) {
+            showingWorkerCatalog = true
+            publishCatalog()
+            if (!workerCatalogLoaded || workerCatalog.isEmpty()) fetchWorkerCatalog()
+            return
+        }
+        showingWorkerCatalog = false
         hydrateFromCacheIfNeeded()
         ensureMemberAccessObserver()
         if (standardLoaded && standardCatalog.isNotEmpty()) {
@@ -103,6 +118,13 @@ object AvatarRepository {
     }
 
     suspend fun refreshAvatars(force: Boolean = false) {
+        if (isWorkerAccount()) {
+            showingWorkerCatalog = true
+            publishCatalog()
+            if (force || isRefreshDue(lastWorkerRefresh)) fetchWorkerCatalog()
+            return
+        }
+        showingWorkerCatalog = false
         hydrateFromCacheIfNeeded()
         ensureMemberAccessObserver()
         if (force || isRefreshDue(lastStandardRefresh)) {
@@ -110,6 +132,35 @@ object AvatarRepository {
         }
         if (hasMemberAccess && (force || isRefreshDue(lastMemberRefresh))) {
             fetchMemberCatalog()
+        }
+    }
+
+    private fun isWorkerAccount(): Boolean =
+        (AuthRepository.state.value as? AuthState.Authenticated)?.isWorkerAccount == true
+
+    private suspend fun fetchWorkerCatalog() {
+        if (workerFetchInFlight) return
+        workerFetchInFlight = true
+        try {
+            workerCatalog = WorkerAuthClient.avatarCatalog().mapIndexed { index, avatar ->
+                AvatarCatalogItem(
+                    id = avatar.id,
+                    displayName = avatar.name,
+                    storagePath = avatar.url,
+                    category = "character",
+                    sortOrder = index,
+                    bgColor = PROFILE_COLORS[index % PROFILE_COLORS.size],
+                )
+            }
+            workerCatalogLoaded = true
+            lastWorkerRefresh = TimeSource.Monotonic.markNow()
+            publishCatalog()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            log.e(error) { "Failed to fetch Worker avatar catalog" }
+        } finally {
+            workerFetchInFlight = false
         }
     }
 
@@ -260,10 +311,14 @@ object AvatarRepository {
     }
 
     private fun publishCatalog() {
-        _avatars.value = availableAvatarCatalog(
-            standardCatalog = standardCatalog,
-            memberCatalog = memberCatalog,
-            hasMemberAccess = hasMemberAccess,
-        )
+        _avatars.value = if (showingWorkerCatalog) {
+            workerCatalog
+        } else {
+            availableAvatarCatalog(
+                standardCatalog = standardCatalog,
+                memberCatalog = memberCatalog,
+                hasMemberAccess = hasMemberAccess,
+            )
+        }
     }
 }

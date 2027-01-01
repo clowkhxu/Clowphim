@@ -2,9 +2,11 @@ package com.nuvio.app.core.auth
 
 import com.nuvio.app.core.network.createApiHttpClient
 import io.ktor.client.request.accept
+import io.ktor.client.request.delete
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.get
+import io.ktor.client.request.patch
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
@@ -33,6 +35,64 @@ internal object WorkerAuthClient {
         return decode(response.status, response.bodyAsText())
     }
 
+    suspend fun profiles(token: String): List<WorkerProfile> {
+        val response = client.get("$baseUrl/profiles") {
+            accept(ContentType.Application.Json)
+            header("Authorization", "Bearer $token")
+        }
+        return decodeResponse(response.status, response.bodyAsText()).profiles
+            ?: throw WorkerAuthException(response.status.value, "Worker không trả về danh sách hồ sơ.")
+    }
+
+    suspend fun createProfile(
+        token: String,
+        name: String,
+        avatarUrl: String?,
+        usesPrimaryAddons: Boolean,
+    ): WorkerProfile {
+        val response = client.post("$baseUrl/profiles") {
+            contentType(ContentType.Application.Json)
+            accept(ContentType.Application.Json)
+            header("Authorization", "Bearer $token")
+            setBody(json.encodeToString(WorkerProfileRequest(name, avatarUrl.orEmpty(), usesPrimaryAddons)))
+        }
+        return decodeResponse(response.status, response.bodyAsText()).profile
+            ?: throw WorkerAuthException(response.status.value, "Worker không trả về hồ sơ vừa tạo.")
+    }
+
+    suspend fun updateProfile(
+        token: String,
+        profileId: String,
+        name: String,
+        avatarUrl: String?,
+        usesPrimaryAddons: Boolean,
+    ): WorkerProfile {
+        val response = client.patch(profileUrl(profileId)) {
+            contentType(ContentType.Application.Json)
+            accept(ContentType.Application.Json)
+            header("Authorization", "Bearer $token")
+            setBody(json.encodeToString(WorkerProfileRequest(name, avatarUrl.orEmpty(), usesPrimaryAddons)))
+        }
+        return decodeResponse(response.status, response.bodyAsText()).profile
+            ?: throw WorkerAuthException(response.status.value, "Worker không trả về hồ sơ đã cập nhật.")
+    }
+
+    suspend fun deleteProfile(token: String, profileId: String) {
+        val response = client.delete(profileUrl(profileId)) {
+            accept(ContentType.Application.Json)
+            header("Authorization", "Bearer $token")
+        }
+        decodeResponse(response.status, response.bodyAsText())
+    }
+
+    suspend fun avatarCatalog(): List<WorkerAvatar> {
+        val response = client.get("$baseUrl/avatars") {
+            accept(ContentType.Application.Json)
+        }
+        return decodeResponse(response.status, response.bodyAsText()).avatars
+            ?: throw WorkerAuthException(response.status.value, "Worker không trả về danh sách avatar.")
+    }
+
     private suspend fun postCredentials(path: String, email: String, password: String): WorkerAuthResult {
         val body = json.encodeToString(Credentials(email = email.trim(), password = password))
         val response = client.post("$baseUrl$path") {
@@ -44,14 +104,27 @@ internal object WorkerAuthClient {
     }
 
     private fun decode(status: HttpStatusCode, body: String): WorkerAuthResult {
-        val response = runCatching { json.decodeFromString<WorkerResponse>(body) }
-            .getOrElse { throw WorkerAuthException(status.value, "Phản hồi đăng nhập không hợp lệ.") }
-        if (status.value !in 200..299 || response.status != "success") {
-            throw WorkerAuthException(status.value, response.message ?: "Đăng nhập thất bại.")
-        }
+        val response = decodeResponse(status, body)
         val token = response.token?.takeIf { it.isNotBlank() }
         val user = response.user ?: throw WorkerAuthException(status.value, "Worker không trả về thông tin tài khoản.")
         return WorkerAuthResult(token = token, user = user)
+    }
+
+    private fun decodeResponse(status: HttpStatusCode, body: String): WorkerResponse {
+        val response = runCatching { json.decodeFromString<WorkerResponse>(body) }
+            .getOrElse { throw WorkerAuthException(status.value, "Phản hồi Worker không hợp lệ.") }
+        if (status.value !in 200..299 || response.status != "success") {
+            throw WorkerAuthException(status.value, response.message ?: "Yêu cầu Worker thất bại.")
+        }
+        return response
+    }
+
+    private fun profileUrl(profileId: String): String {
+        val isSafeId = profileId.isNotBlank() && profileId.all {
+            it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' || it == '-'
+        }
+        if (!isSafeId) throw WorkerAuthException(400, "Mã hồ sơ Worker không hợp lệ.")
+        return "$baseUrl/profiles/$profileId"
     }
 }
 
@@ -67,6 +140,34 @@ private data class WorkerResponse(
     val message: String? = null,
     val token: String? = null,
     val user: WorkerUser? = null,
+    val profiles: List<WorkerProfile>? = null,
+    val profile: WorkerProfile? = null,
+    val avatars: List<WorkerAvatar>? = null,
+)
+
+@Serializable
+internal data class WorkerProfile(
+    val id: String,
+    val name: String,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("use_primary_addons") val usesPrimaryAddons: Boolean = false,
+    @SerialName("is_default") val isDefault: Boolean = false,
+    @SerialName("created_at") val createdAt: Long = 0,
+    @SerialName("updated_at") val updatedAt: Long = 0,
+)
+
+@Serializable
+internal data class WorkerAvatar(
+    val id: String,
+    val name: String,
+    val url: String,
+)
+
+@Serializable
+private data class WorkerProfileRequest(
+    val name: String,
+    @SerialName("avatar_url") val avatarUrl: String,
+    @SerialName("use_primary_addons") val usesPrimaryAddons: Boolean,
 )
 
 @Serializable

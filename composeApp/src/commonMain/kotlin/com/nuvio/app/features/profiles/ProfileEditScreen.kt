@@ -74,6 +74,8 @@ fun ProfileEditScreen(
         }
     }
     val fallbackColorHex = currentProfile?.avatarColorHex ?: PROFILE_COLORS.first()
+    val isWorkerAccount = (AuthRepository.state.value as? AuthState.Authenticated)?.isWorkerAccount == true
+    val supportsProfilePin = !isWorkerAccount
 
     var name by rememberSaveable { mutableStateOf(currentProfile?.name ?: "") }
     var selectedAvatarId by rememberSaveable { mutableStateOf(currentProfile?.avatarId) }
@@ -86,12 +88,14 @@ fun ProfileEditScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showPinSetup by remember { mutableStateOf(false) }
     var showPinClear by remember { mutableStateOf(false) }
-    val memberAccess by remember {
-        MemberAccessRepository.ensureStarted()
+    val memberAccess by remember(isWorkerAccount) {
+        if (!isWorkerAccount) MemberAccessRepository.ensureStarted()
         MemberAccessRepository.access
     }.collectAsStateWithLifecycle()
     val backgroundCatalog by ProfileBackgroundRepository.catalog.collectAsStateWithLifecycle()
-    val canChooseBackground = !isNew && memberAccess.entitlements.includes(CosmeticEntitlement.PROFILE_BACKGROUNDS)
+    val canChooseBackground = !isWorkerAccount &&
+        !isNew &&
+        memberAccess.entitlements.includes(CosmeticEntitlement.PROFILE_BACKGROUNDS)
 
     val avatars by AvatarRepository.avatars.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
@@ -103,6 +107,17 @@ fun ProfileEditScreen(
     LaunchedEffect(isNew, avatars, selectedAvatarId, avatarUrl) {
         if (isNew && avatarUrl.isBlank() && selectedAvatarId == null && avatars.isNotEmpty()) {
             selectedAvatarId = avatars.first().id
+        } else if (!isNew && selectedAvatarId == null && avatarUrl.isNotBlank()) {
+            val savedAvatarUrl = normalizedAvatarUrl(avatarUrl)
+            val matchingAvatar = avatars.firstOrNull { avatar ->
+                savedAvatarUrl != null &&
+                    (normalizedAvatarUrl(avatar.storagePath) == savedAvatarUrl ||
+                        normalizedAvatarUrl(avatarImageUrl(avatar)) == savedAvatarUrl)
+            }
+            if (matchingAvatar != null) {
+                selectedAvatarId = matchingAvatar.id
+                avatarUrl = ""
+            }
         }
     }
 
@@ -238,7 +253,7 @@ fun ProfileEditScreen(
             }
         }
 
-        if (!isNew) {
+        if (!isNew && supportsProfilePin) {
             item {
                 NuvioSurfaceCard {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -376,7 +391,7 @@ fun ProfileEditScreen(
         onDismiss = { showDeleteConfirm = false },
     )
 
-    if (showPinSetup && currentProfile != null) {
+    if (showPinSetup && currentProfile != null && supportsProfilePin) {
         PinSetupDialog(
             profileIndex = currentProfile.profileIndex,
             hasExistingPin = currentProfile.pinEnabled,
@@ -387,7 +402,7 @@ fun ProfileEditScreen(
         )
     }
 
-    if (showPinClear && currentProfile != null) {
+    if (showPinClear && currentProfile != null && supportsProfilePin) {
         PinEntryDialog(
             profileName = stringResource(Res.string.profile_remove_pin_for, currentProfile.name),
             onVerify = { pin -> ProfileRepository.clearPin(currentProfile.profileIndex, pin) },
