@@ -196,7 +196,8 @@ object AuthRepository {
     private suspend fun restoreWorkerSession(session: StoredWorkerAuthSession) {
         try {
             val result = WorkerAuthClient.me(session.token)
-            val refreshed = session.copy(user = result.user)
+            val newToken = result.token?.takeIf { it.isNotBlank() } ?: session.token
+            val refreshed = session.copy(token = newToken, user = result.user)
             if (workerSession != session) return
             AuthStorage.saveWorkerSession(workerSessionJson.encodeToString(refreshed))
             workerSession = refreshed
@@ -247,7 +248,8 @@ object AuthRepository {
             }
             return null
         }
-        val refreshed = session.copy(user = result.user)
+        val newToken = result.token?.takeIf { it.isNotBlank() } ?: session.token
+        val refreshed = session.copy(token = newToken, user = result.user)
         if (workerSession == session) {
             AuthStorage.saveWorkerSession(workerSessionJson.encodeToString(refreshed))
             workerSession = refreshed
