@@ -819,6 +819,7 @@ private fun MobileSettingsScreen(
                 )
                 SettingsPage.ContentDiscovery -> contentDiscoveryContent(
                     isTablet = false,
+                    showAddonsEntry = AppFeaturePolicy.addonPluginManagerEnabled,
                     showPluginsEntry = AppFeaturePolicy.pluginsEnabled,
                     onAddonsClick = onAddonsClick,
                     onPluginsClick = onPluginsClick,
@@ -1273,6 +1274,7 @@ private fun TabletSettingsScreen(
                         )
                         SettingsPage.ContentDiscovery -> contentDiscoveryContent(
                             isTablet = true,
+                            showAddonsEntry = AppFeaturePolicy.addonPluginManagerEnabled,
                             showPluginsEntry = AppFeaturePolicy.pluginsEnabled,
                             onAddonsClick = { openInlinePage(SettingsPage.Addons) },
                             onPluginsClick = { openInlinePage(SettingsPage.Plugins) },

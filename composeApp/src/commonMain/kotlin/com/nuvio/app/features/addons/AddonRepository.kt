@@ -143,7 +143,7 @@ object AddonRepository {
                 }
             }
 
-            val urls = dedupeManifestUrls(rowsByUrl.keys + SYSTEM_ADDON_MANIFEST_URL)
+            val urls = dedupeManifestUrls((rowsByUrl.keys + SYSTEM_ADDON_MANIFEST_URL).toList())
             log.i { "pullFromServer() — server returned ${rows.size} addons" }
             urls.forEachIndexed { i, u -> log.d { "  server[$i]: $u" } }
 
