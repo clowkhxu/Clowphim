@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Build artifacts, validate a release, create a draft, or publish
+        description: Build and upload packages, validate metadata only (no app build), create a draft, or publish
         required: true
         type: choice
         options:
@@ -14,7 +14,7 @@ on:
           - publish
         default: dry-run
       target:
-        description: Platforms to build in build-only mode
+        description: Used only in build-only mode; dry-run does not build platform packages
         required: true
         type: choice
         options:
@@ -394,20 +394,48 @@ jobs:
       - name: Check out release source
         uses: actions/checkout@v6
 
-      - name: Fetch Windows runtime
-        shell: bash
+      - name: Fetch and verify Windows libmpv runtime
+        shell: pwsh
         run: |
-          git lfs pull --include="composeApp/src/desktopMain/native/windows/runtime/**" --exclude=""
-          runtime_path="composeApp/src/desktopMain/native/windows/runtime/libmpv-2.dll"
-          if [[ ! -f "${runtime_path}" ]]; then
-            echo "The bundled Windows libmpv runtime is missing." >&2
-            exit 1
-          fi
-          runtime_size="$(wc -c < "${runtime_path}")"
-          if (( runtime_size < 1000000 )); then
-            echo "The bundled Windows libmpv runtime was not materialized from Git LFS." >&2
-            exit 1
-          fi
+          $libmpvUrl = 'https://github.com/mpv-player/mpv/releases/download/v0.42.0/libmpv-v0.42.0-x86_64-w64-mingw32-gpl.zip'
+          $expectedSha256 = 'b99e0d183024ae479d1b36a93fa262c0297dfb025b99715b98da377ffb6c2913'
+          $downloadRoot = Join-Path $env:RUNNER_TEMP "nuvio-libmpv-$([guid]::NewGuid().ToString('N'))"
+          $archivePath = Join-Path $downloadRoot 'libmpv.zip'
+          $extractPath = Join-Path $downloadRoot 'extracted'
+          $runtimePath = 'composeApp\src\desktopMain\native\windows\runtime'
+
+          New-Item -ItemType Directory -Path $downloadRoot | Out-Null
+          try {
+            & curl.exe --fail --location --silent --show-error --output $archivePath $libmpvUrl
+            if ($LASTEXITCODE -ne 0) {
+              throw "Could not download the pinned libmpv archive (curl exit code $LASTEXITCODE)."
+            }
+
+            $actualSha256 = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actualSha256 -ne $expectedSha256) {
+              throw "libmpv archive SHA-256 mismatch: expected $expectedSha256, got $actualSha256."
+            }
+
+            Expand-Archive -LiteralPath $archivePath -DestinationPath $extractPath
+            $libmpvDll = Get-ChildItem -LiteralPath $extractPath -File -Recurse -Filter 'libmpv-2.dll' |
+              Select-Object -First 1
+            if ($null -eq $libmpvDll -or $libmpvDll.Length -lt 1000000) {
+              throw 'The verified libmpv archive did not contain a complete libmpv-2.dll.'
+            }
+
+            New-Item -ItemType Directory -Force -Path $runtimePath | Out-Null
+            Copy-Item -LiteralPath $libmpvDll.FullName -Destination $runtimePath
+          } finally {
+            Remove-Item -LiteralPath $downloadRoot -Recurse -Force
+          }
+
+          $runtimeDll = Join-Path $runtimePath 'libmpv-2.dll'
+          if (-not (Test-Path -LiteralPath $runtimeDll -PathType Leaf)) {
+            throw "Bundled Windows libmpv runtime was not created: $runtimeDll"
+          }
+          if ((Get-Item -LiteralPath $runtimeDll).Length -lt 1000000) {
+            throw "Bundled Windows libmpv runtime is incomplete: $runtimeDll"
+          }
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -430,7 +458,7 @@ jobs:
           for value_name in "${required_values[@]}"; do
             if [[ -z "${!value_name}" ]]; then
               missing+=("${value_name}")
-            fi
+            }
           done
           if (( ${#missing[@]} > 0 )); then
             printf 'Missing required desktop release values: %s\n' "${missing[*]}" >&2
