@@ -35,6 +35,12 @@ AGENTS.md
 PERFORMANCE_FINDINGS.md
 scripts/*
 !scripts/sign-ios-device-app.py
+!scripts/check-macos-libmpv.py
+!scripts/generate-release-notes.sh
+!scripts/prepare-ios-dependencies.sh
+!scripts/build-ios-ipa.sh
+!scripts/update-store-source.py
+!scripts/linux/
 iosApp/Configuration/DeviceSigning.local.json
 
 # Local MPVKit iOS build environment (sparse APFS image, see MPVKit docs)

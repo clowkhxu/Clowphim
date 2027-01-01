@@ -119,7 +119,7 @@ jobs:
           if [[ -z "${PREVIOUS_BUMP}" ]]; then
             printf '%s\n' "Initial Clowphim desktop release." > release-notes.md
           else
-            ./scripts/generate-release-notes.sh \
+            bash ./scripts/generate-release-notes.sh \
               --from "${PREVIOUS_BUMP}" \
               --to "${CURRENT_BUMP}" \
               --repository "${GITHUB_REPOSITORY}" \

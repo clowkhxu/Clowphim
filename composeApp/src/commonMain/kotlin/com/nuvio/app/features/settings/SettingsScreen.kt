@@ -199,14 +199,6 @@ fun SettingsScreen(
             !useNativeNavigation && isLiquidGlassNativeTabBarSupported()
         }
         val selectedAppLanguage by remember { ThemeSettingsRepository.selectedAppLanguage }.collectAsStateWithLifecycle()
-        val appIconState by remember {
-            AppIconRepository.ensureLoaded()
-            AppIconRepository.state
-        }.collectAsStateWithLifecycle()
-        val appIconScope = rememberCoroutineScope()
-        val onAppIconSelected: (AppIconOption) -> Unit = { icon ->
-            appIconScope.launch { AppIconRepository.select(icon) }
-        }
         val tmdbSettings by remember {
             TmdbSettingsRepository.ensureLoaded()
             TmdbSettingsRepository.uiState
@@ -459,9 +451,6 @@ fun SettingsScreen(
                         amoledEnabled = amoledEnabled,
                         onAmoledToggle = ThemeSettingsRepository::setAmoled,
                         liquidGlassNativeTabBarSupported = liquidGlassNativeTabBarSupported,
-                        appIconState = appIconState,
-                        onAppIconSelected = onAppIconSelected,
-                        onAppIconFailureDismissed = AppIconRepository::clearFailure,
                         selectedAppLanguage = selectedAppLanguage,
                         onAppLanguageSelected = ThemeSettingsRepository::setAppLanguage,
                         episodeReleaseNotificationsUiState = episodeReleaseNotificationsUiState,
@@ -509,9 +498,6 @@ fun SettingsScreen(
                         amoledEnabled = amoledEnabled,
                         onAmoledToggle = ThemeSettingsRepository::setAmoled,
                         liquidGlassNativeTabBarSupported = liquidGlassNativeTabBarSupported,
-                        appIconState = appIconState,
-                        onAppIconSelected = onAppIconSelected,
-                        onAppIconFailureDismissed = AppIconRepository::clearFailure,
                         selectedAppLanguage = selectedAppLanguage,
                         onAppLanguageSelected = ThemeSettingsRepository::setAppLanguage,
                         episodeReleaseNotificationsUiState = episodeReleaseNotificationsUiState,
@@ -572,9 +558,6 @@ private fun MobileSettingsScreen(
     amoledEnabled: Boolean,
     onAmoledToggle: (Boolean) -> Unit,
     liquidGlassNativeTabBarSupported: Boolean,
-    appIconState: AppIconSettingsState,
-    onAppIconSelected: (AppIconOption) -> Unit,
-    onAppIconFailureDismissed: () -> Unit,
     selectedAppLanguage: AppLanguage,
     onAppLanguageSelected: (AppLanguage) -> Unit,
     episodeReleaseNotificationsUiState: EpisodeReleaseNotificationsUiState,
@@ -764,9 +747,6 @@ private fun MobileSettingsScreen(
                     onThemeSelected = onThemeSelected,
                     amoledEnabled = amoledEnabled,
                     onAmoledToggle = onAmoledToggle,
-                    appIconState = appIconState,
-                    onAppIconSelected = onAppIconSelected,
-                    onAppIconFailureDismissed = onAppIconFailureDismissed,
                     selectedAppLanguage = selectedAppLanguage,
                     onAppLanguageSelected = onAppLanguageSelected,
                 )
@@ -949,9 +929,6 @@ private fun TabletSettingsScreen(
     amoledEnabled: Boolean,
     onAmoledToggle: (Boolean) -> Unit,
     liquidGlassNativeTabBarSupported: Boolean,
-    appIconState: AppIconSettingsState,
-    onAppIconSelected: (AppIconOption) -> Unit,
-    onAppIconFailureDismissed: () -> Unit,
     selectedAppLanguage: AppLanguage,
     onAppLanguageSelected: (AppLanguage) -> Unit,
     episodeReleaseNotificationsUiState: EpisodeReleaseNotificationsUiState,
@@ -1212,9 +1189,6 @@ private fun TabletSettingsScreen(
                             onThemeSelected = onThemeSelected,
                             amoledEnabled = amoledEnabled,
                             onAmoledToggle = onAmoledToggle,
-                            appIconState = appIconState,
-                            onAppIconSelected = onAppIconSelected,
-                            onAppIconFailureDismissed = onAppIconFailureDismissed,
                             selectedAppLanguage = selectedAppLanguage,
                             onAppLanguageSelected = onAppLanguageSelected,
                         )

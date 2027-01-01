@@ -212,7 +212,7 @@ class SettingsPagesTest {
     }
 
     @Test
-    fun searchOpensTheMovedControlsAndFiltersUnsupportedBufferOptions() {
+    fun searchOpensTheMovedControlsAndOmitsHiddenOptions() {
         var entries = emptyList<SettingsSearchEntry>()
         compose.setContent {
             NuvioTheme {
@@ -229,6 +229,8 @@ class SettingsPagesTest {
         }
         compose.runOnIdle {
             assertEquals(entries.size, entries.map { it.key }.distinct().size)
+            assertTrue(entries.none { it.key == "app-icon" })
+            assertTrue(entries.none { it.key == "catalogs-follow-addons-order" })
             mapOf(
                 "playback-touch-gestures" to SettingsPage.PlaybackInterface,
                 "playback-remember-brightness" to SettingsPage.PlaybackInterface,
@@ -239,9 +241,7 @@ class SettingsPagesTest {
                 "playback-custom-buffers" to SettingsPage.PlaybackBuffer,
                 "liquid-glass" to SettingsPage.Layout,
                 "navigation-bar" to SettingsPage.Layout,
-                "app-icon" to SettingsPage.Appearance,
                 "catalogs" to SettingsPage.Catalogs,
-                "catalogs-follow-addons-order" to SettingsPage.Catalogs,
             ).forEach { (key, page) ->
                 assertEquals(SettingsSearchTarget.Page(page), entries.single { it.key == key }.target)
             }

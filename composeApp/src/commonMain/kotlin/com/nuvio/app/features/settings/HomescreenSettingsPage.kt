@@ -56,8 +56,6 @@ import nuvio.composeapp.generated.resources.settings_homescreen_empty_message
 import nuvio.composeapp.generated.resources.settings_homescreen_empty_title
 import nuvio.composeapp.generated.resources.settings_homescreen_addon_catalog_count
 import nuvio.composeapp.generated.resources.settings_homescreen_background_mode_description
-import nuvio.composeapp.generated.resources.settings_homescreen_follow_addons_order
-import nuvio.composeapp.generated.resources.settings_homescreen_follow_addons_order_description
 import nuvio.composeapp.generated.resources.settings_homescreen_keep_home_focused
 import nuvio.composeapp.generated.resources.settings_homescreen_limit_reached
 import nuvio.composeapp.generated.resources.settings_homescreen_load_failed_title
@@ -208,17 +206,7 @@ internal fun LazyListScope.catalogsSettingsContent(
                         onClick = HomeCatalogSettingsRepository::resetToDefaults,
                     )
                 },
-            ) {
-                SettingsGroup(isTablet = isTablet) {
-                    SettingsSwitchRow(
-                        title = stringResource(Res.string.settings_homescreen_follow_addons_order),
-                        description = stringResource(Res.string.settings_homescreen_follow_addons_order_description),
-                        checked = followAddonsOrder,
-                        isTablet = isTablet,
-                        onCheckedChange = HomeCatalogSettingsRepository::setFollowAddonsOrder,
-                    )
-                }
-            }
+            ) {}
         }
         val entries = homescreenCatalogListEntries(items, followAddonsOrder)
         itemsIndexed(entries, key = { _, entry -> entry.key }) { index, entry ->

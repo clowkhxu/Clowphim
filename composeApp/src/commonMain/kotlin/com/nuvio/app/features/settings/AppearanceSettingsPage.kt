@@ -2,7 +2,6 @@ package com.nuvio.app.features.settings
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -36,7 +35,6 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.cd_selected
 import nuvio.composeapp.generated.resources.settings_appearance_amoled_black
 import nuvio.composeapp.generated.resources.settings_appearance_amoled_description
-import nuvio.composeapp.generated.resources.settings_appearance_app_icon
 import nuvio.composeapp.generated.resources.settings_appearance_app_language
 import nuvio.composeapp.generated.resources.settings_appearance_app_language_restart_message
 import nuvio.composeapp.generated.resources.settings_appearance_app_language_restart_title
@@ -52,9 +50,6 @@ internal fun LazyListScope.appearanceSettingsContent(
     onThemeSelected: (AppTheme) -> Unit,
     amoledEnabled: Boolean,
     onAmoledToggle: (Boolean) -> Unit,
-    appIconState: AppIconSettingsState,
-    onAppIconSelected: (AppIconOption) -> Unit,
-    onAppIconFailureDismissed: () -> Unit,
     selectedAppLanguage: AppLanguage,
     onAppLanguageSelected: (AppLanguage) -> Unit,
 ) {
@@ -76,7 +71,6 @@ internal fun LazyListScope.appearanceSettingsContent(
         var showLanguageSheet by remember { mutableStateOf(false) }
         var showLanguageRestartDialog by remember { mutableStateOf(false) }
         val layoutDirection = LocalLayoutDirection.current
-        var showAppIconPicker by remember { mutableStateOf(false) }
         SettingsSection(
             title = stringResource(Res.string.settings_appearance_section_display),
             isTablet = isTablet,
@@ -89,26 +83,6 @@ internal fun LazyListScope.appearanceSettingsContent(
                     isTablet = isTablet,
                     onCheckedChange = onAmoledToggle,
                 )
-                if (AppIconPlatform.isSupported) {
-                    SettingsGroupDivider(isTablet = isTablet)
-                    SettingsNavigationRow(
-                        title = stringResource(Res.string.settings_appearance_app_icon),
-                        description = stringResource(appIconState.selected.labelResource),
-                        enabled = appIconState.pending == null,
-                        isTablet = isTablet,
-                        trailingContent = {
-                            AppIconThumbnail(
-                                icon = appIconState.selected,
-                                modifier = Modifier.size(if (isTablet) 44.dp else 40.dp),
-                                cornerRadius = if (isTablet) 11.dp else 10.dp,
-                            )
-                        },
-                        onClick = {
-                            onAppIconFailureDismissed()
-                            showAppIconPicker = true
-                        },
-                    )
-                }
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsNavigationRow(
                     title = stringResource(Res.string.settings_appearance_app_language),
@@ -139,17 +113,6 @@ internal fun LazyListScope.appearanceSettingsContent(
             onConfirm = { showLanguageRestartDialog = false },
         )
 
-        if (showAppIconPicker) {
-            AppIconPicker(
-                isTablet = isTablet,
-                state = appIconState,
-                onSelected = onAppIconSelected,
-                onDismiss = {
-                    onAppIconFailureDismissed()
-                    showAppIconPicker = false
-                },
-            )
-        }
     }
 }
 

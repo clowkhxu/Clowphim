@@ -344,13 +344,6 @@ internal fun settingsSearchEntries(
             section = stringResource(Res.string.settings_appearance_nav_bar_style),
         )
     }
-    addRow(
-        page = SettingsPage.Appearance,
-        key = "app-icon",
-        title = stringResource(Res.string.settings_appearance_app_icon),
-        pageLabel = appearancePage,
-        section = stringResource(Res.string.settings_appearance_section_display),
-    )
     if (!isIos) {
         addRow(
             page = SettingsPage.Layout,
@@ -809,15 +802,6 @@ internal fun settingsSearchEntries(
             section = homeLayoutSection,
         )
     }
-
-    addRow(
-        page = SettingsPage.Catalogs,
-        key = "catalogs-follow-addons-order",
-        title = stringResource(Res.string.settings_homescreen_follow_addons_order),
-        description = stringResource(Res.string.settings_homescreen_follow_addons_order_description),
-        pageLabel = catalogsPage,
-        section = stringResource(Res.string.settings_homescreen_section_catalogs),
-    )
 
     val detailAppearanceSection = stringResource(Res.string.settings_meta_section_appearance)
     if (supportsPosterNavigationMotion) {

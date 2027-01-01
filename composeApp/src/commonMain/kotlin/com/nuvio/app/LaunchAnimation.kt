@@ -19,7 +19,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.alexzhirkevich.compottie.LottieCompositionSpec
 import io.github.alexzhirkevich.compottie.rememberLottieComposition
-import io.github.alexzhirkevich.compottie.rememberLottiePainter
 import com.nuvio.app.features.settings.AppIconOption
 import kotlinx.coroutines.flow.first
 import nuvio.composeapp.generated.resources.Res
@@ -64,13 +63,8 @@ internal fun LaunchAnimation(onFinished: () -> Unit) {
         currentOnFinished()
     }
 
-    val composition = result.value
     Image(
-        painter = if (composition == null) {
-            painterResource(Res.drawable.launch_symbol)
-        } else {
-            rememberLottiePainter(composition, progress = { progress.value })
-        },
+        painter = painterResource(Res.drawable.launch_symbol),
         contentDescription = stringResource(Res.string.app_brand_name),
         modifier = Modifier.size(220.dp),
     )
