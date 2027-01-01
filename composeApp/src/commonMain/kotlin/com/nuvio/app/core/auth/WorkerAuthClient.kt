@@ -93,6 +93,119 @@ internal object WorkerAuthClient {
             ?: throw WorkerAuthException(response.status.value, "Worker không trả về danh sách avatar.")
     }
 
+    internal suspend fun pullHistory(token: String, profileId: String): List<WorkerMediaItem> {
+        val safeProfileId = requireSafeProfileId(profileId)
+        val response = client.post("$baseUrl/history") {
+            contentType(ContentType.Application.Json)
+            accept(ContentType.Application.Json)
+            header("Authorization", "Bearer $token")
+            setBody(json.encodeToString(WorkerHistoryRequest(action = "list_home", profileId = safeProfileId)))
+        }
+        return decodeResponse(response.status, response.bodyAsText()).items
+            ?: throw WorkerAuthException(response.status.value, "Worker không trả về lịch sử xem.")
+    }
+
+    internal suspend fun pushHistory(
+        token: String,
+        profileId: String,
+        items: List<WorkerHistoryWrite>,
+    ) {
+        val safeProfileId = requireSafeProfileId(profileId)
+        items.chunked(30).forEach { batch ->
+            val response = client.post("$baseUrl/history") {
+                contentType(ContentType.Application.Json)
+                accept(ContentType.Application.Json)
+                header("Authorization", "Bearer $token")
+                setBody(
+                    json.encodeToString(
+                        WorkerHistoryRequest(
+                            action = "sync_batch",
+                            profileId = safeProfileId,
+                            items = batch,
+                        ),
+                    ),
+                )
+            }
+            decodeResponse(response.status, response.bodyAsText())
+        }
+    }
+
+    internal suspend fun deleteHistory(token: String, profileId: String, movieSlug: String) {
+        val safeProfileId = requireSafeProfileId(profileId)
+        val response = client.post("$baseUrl/history") {
+            contentType(ContentType.Application.Json)
+            accept(ContentType.Application.Json)
+            header("Authorization", "Bearer $token")
+            setBody(
+                json.encodeToString(
+                    WorkerHistoryRequest(
+                        action = "delete",
+                        profileId = safeProfileId,
+                        movieSlug = movieSlug,
+                    ),
+                ),
+            )
+        }
+        decodeResponse(response.status, response.bodyAsText())
+    }
+
+    internal suspend fun pullBookmarks(token: String, profileId: String): List<WorkerMediaItem> {
+        val safeProfileId = requireSafeProfileId(profileId)
+        val response = client.get("$baseUrl/bookmarks?profile_id=$safeProfileId") {
+            accept(ContentType.Application.Json)
+            header("Authorization", "Bearer $token")
+        }
+        return decodeResponse(response.status, response.bodyAsText()).items
+            ?: throw WorkerAuthException(response.status.value, "Worker không trả về thư viện đã lưu.")
+    }
+
+    internal suspend fun addBookmark(
+        token: String,
+        profileId: String,
+        movieSlug: String,
+        movieName: String,
+        type: String,
+    ) {
+        mutateBookmark(token, profileId, movieSlug, movieName, type, "add")
+    }
+
+    internal suspend fun removeBookmark(
+        token: String,
+        profileId: String,
+        movieSlug: String,
+        type: String,
+    ) {
+        mutateBookmark(token, profileId, movieSlug, "", type, "remove")
+    }
+
+    private suspend fun mutateBookmark(
+        token: String,
+        profileId: String,
+        movieSlug: String,
+        movieName: String,
+        type: String,
+        action: String,
+    ) {
+        val safeProfileId = requireSafeProfileId(profileId)
+        val response = client.post("$baseUrl/bookmark") {
+            contentType(ContentType.Application.Json)
+            accept(ContentType.Application.Json)
+            header("Authorization", "Bearer $token")
+            setBody(
+                json.encodeToString(
+                    WorkerBookmarkRequest(
+                        action = action,
+                        profileId = safeProfileId,
+                        movieSlug = movieSlug,
+                        movieName = movieName,
+                        type = type,
+                    ),
+                ),
+            )
+        }
+        decodeResponse(response.status, response.bodyAsText())
+    }
+
     private suspend fun postCredentials(path: String, email: String, password: String): WorkerAuthResult {
         val body = json.encodeToString(Credentials(email = email.trim(), password = password))
         val response = client.post("$baseUrl$path") {
@@ -120,11 +233,15 @@ internal object WorkerAuthClient {
     }
 
     private fun profileUrl(profileId: String): String {
+        return "$baseUrl/profiles/${requireSafeProfileId(profileId)}"
+    }
+
+    private fun requireSafeProfileId(profileId: String): String {
         val isSafeId = profileId.isNotBlank() && profileId.all {
             it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' || it == '-'
         }
         if (!isSafeId) throw WorkerAuthException(400, "Mã hồ sơ Worker không hợp lệ.")
-        return "$baseUrl/profiles/$profileId"
+        return profileId
     }
 }
 
@@ -143,6 +260,56 @@ private data class WorkerResponse(
     val profiles: List<WorkerProfile>? = null,
     val profile: WorkerProfile? = null,
     val avatars: List<WorkerAvatar>? = null,
+    val items: List<WorkerMediaItem>? = null,
+)
+
+@Serializable
+internal data class WorkerMediaItem(
+    val id: Long? = null,
+    @SerialName("_id") val legacyId: String? = null,
+    val slug: String? = null,
+    val name: String? = null,
+    @SerialName("movie_slug") val movieSlug: String? = null,
+    @SerialName("movie_name") val movieName: String? = null,
+    val type: String? = null,
+    @SerialName("origin_name") val originName: String? = null,
+    @SerialName("poster_url") val posterUrl: String? = null,
+    @SerialName("season_number") val seasonNumber: Int? = null,
+    @SerialName("episode_number") val episodeNumber: Int? = null,
+    @SerialName("progress_seconds") val progressSeconds: Long? = null,
+    @SerialName("duration_seconds") val durationSeconds: Long? = null,
+    @SerialName("updated_at") val updatedAt: Long? = null,
+)
+
+@Serializable
+internal data class WorkerHistoryWrite(
+    @SerialName("movie_slug") val movieSlug: String,
+    @SerialName("movie_name") val movieName: String,
+    @SerialName("origin_name") val originName: String,
+    @SerialName("poster_url") val posterUrl: String,
+    @SerialName("season_number") val seasonNumber: Int?,
+    @SerialName("episode_number") val episodeNumber: Int?,
+    @SerialName("progress_seconds") val progressSeconds: Long,
+    @SerialName("duration_seconds") val durationSeconds: Long,
+    @SerialName("updated_at") val updatedAt: Long,
+    @SerialName("profile_id") val profileId: String,
+)
+
+@Serializable
+private data class WorkerHistoryRequest(
+    val action: String,
+    @SerialName("profile_id") val profileId: String,
+    val items: List<WorkerHistoryWrite>? = null,
+    @SerialName("movie_slug") val movieSlug: String? = null,
+)
+
+@Serializable
+private data class WorkerBookmarkRequest(
+    val action: String,
+    @SerialName("profile_id") val profileId: String,
+    @SerialName("movie_slug") val movieSlug: String,
+    @SerialName("movie_name") val movieName: String,
+    val type: String,
 )
 
 @Serializable

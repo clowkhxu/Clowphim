@@ -71,9 +71,7 @@ import nuvio.composeapp.generated.resources.server_error_save
 import nuvio.composeapp.generated.resources.server_error_session_clear
 import nuvio.composeapp.generated.resources.server_error_service
 import nuvio.composeapp.generated.resources.server_error_version
-import nuvio.composeapp.generated.resources.server_menu_change_custom
 import nuvio.composeapp.generated.resources.server_menu_content_description
-import nuvio.composeapp.generated.resources.server_menu_custom
 import nuvio.composeapp.generated.resources.server_menu_official
 import nuvio.composeapp.generated.resources.server_official_action
 import nuvio.composeapp.generated.resources.server_official_body
@@ -97,7 +95,6 @@ import org.jetbrains.compose.resources.stringResource
 internal fun ServerConnectionMenu(
     activeServer: ServerConfiguration,
     onUseOfficial: () -> Unit,
-    onConnectCustom: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -119,19 +116,6 @@ internal fun ServerConnectionMenu(
                 onClick = {
                     expanded = false
                     onUseOfficial()
-                },
-            )
-            MenuItem(
-                text = stringResource(
-                    if (activeServer.isCustom) {
-                        Res.string.server_menu_change_custom
-                    } else {
-                        Res.string.server_menu_custom
-                    },
-                ),
-                onClick = {
-                    expanded = false
-                    onConnectCustom()
                 },
             )
         }

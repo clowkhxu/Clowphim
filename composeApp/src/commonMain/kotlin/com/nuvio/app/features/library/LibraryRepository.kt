@@ -9,6 +9,7 @@ import com.nuvio.app.features.addons.AddonEventDispatcher
 import com.nuvio.app.features.addons.AddonLibraryAction
 import com.nuvio.app.features.library.sync.LibrarySyncAdapter
 import com.nuvio.app.features.library.sync.SupabaseLibrarySyncAdapter
+import com.nuvio.app.features.library.sync.WorkerLibrarySyncAdapter
 import com.nuvio.app.features.library.sync.consumeCursorPages
 import com.nuvio.app.features.library.sync.libraryDeltaPageSize
 import com.nuvio.app.features.library.sync.librarySnapshotPageSize
@@ -226,11 +227,12 @@ object LibraryRepository {
         nuvioSyncMutex.withLock {
             val serializedToken = activeOperationToken(profileId) ?: return@withLock
             val pullSnapshot = localState.markPullStarted(serializedToken) ?: return@withLock
+            val adapter = activeLibrarySyncAdapter()
 
             try {
-                if (pullSnapshot.needsSnapshot) {
-                    val cursorBeforeSnapshot = syncAdapter.getDeltaCursor(profileId)
-                    val serverItems = syncAdapter.pullSnapshot(
+                if (pullSnapshot.needsSnapshot || adapter.requiresSnapshotOnRefresh) {
+                    val cursorBeforeSnapshot = adapter.getDeltaCursor(profileId)
+                    val serverItems = adapter.pullSnapshot(
                         profileId = profileId,
                         pageSize = librarySnapshotPageSize,
                     )
@@ -248,7 +250,7 @@ object LibraryRepository {
                         }
                     }
                 }
-                pullLibraryDelta(serializedToken, profileId)
+                pullLibraryDelta(serializedToken, profileId, adapter)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
@@ -260,6 +262,7 @@ object LibraryRepository {
     private suspend fun pullLibraryDelta(
         token: LibraryProfileToken,
         profileId: Int,
+        adapter: LibrarySyncAdapter,
     ) {
         val initialSnapshot = localState.snapshot()
         if (initialSnapshot.token != token) return
@@ -268,7 +271,7 @@ object LibraryRepository {
             pageSize = libraryDeltaPageSize,
             fetchPage = { cursor, limit ->
                 if (isActiveOperation(token)) {
-                    syncAdapter.pullDelta(
+                    adapter.pullDelta(
                         profileId = profileId,
                         sinceEventId = cursor,
                         limit = limit,
@@ -669,8 +672,9 @@ object LibraryRepository {
                     val upsertItems = snapshot.pendingUpsertKeys.mapNotNull { key ->
                         itemsByKey[libraryItemKey(key.contentId, key.contentType)]
                     }.filterNot { ServerItemRef.isServerId(it.id) }
-                    syncAdapter.pushItems(profileId, upsertItems)
-                    syncAdapter.deleteItems(profileId, snapshot.pendingDeleteKeys.filterNot { ServerItemRef.isServerId(it.contentId) })
+                    val adapter = activeLibrarySyncAdapter()
+                    adapter.pushItems(profileId, upsertItems)
+                    adapter.deleteItems(profileId, snapshot.pendingDeleteKeys.filterNot { ServerItemRef.isServerId(it.contentId) })
                     localState.markPushCompleted(snapshot)?.let(::persist)
                     log.i {
                         "Library delta push completed profile=$profileId " +
@@ -695,6 +699,9 @@ object LibraryRepository {
         installResult.detachedPushJob?.cancel()
         pushJob.start()
     }
+
+    private fun activeLibrarySyncAdapter(): LibrarySyncAdapter =
+        if (AuthRepository.currentWorkerToken() != null) WorkerLibrarySyncAdapter else syncAdapter
 
     private fun publish() {
         val localSnapshot = localState.snapshot()

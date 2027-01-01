@@ -12,6 +12,9 @@ data class ProgressSyncRecord(
     val duration: Long = 0L,
     val lastWatched: Long = 0L,
     val progressKey: String = "",
+    val source: String? = null,
+    val name: String? = null,
+    val poster: String? = null,
 )
 
 data class ProgressDeltaEvent(
@@ -29,6 +32,9 @@ data class ProgressDeltaEvent(
 )
 
 interface ProgressSyncAdapter {
+    val retainsLocalEntriesMissingFromSnapshot: Boolean
+        get() = false
+
     suspend fun pull(
         profileId: Int,
         sinceLastWatched: Long? = null,

@@ -17,6 +17,9 @@ data class LibraryDeltaEvent(
 )
 
 interface LibrarySyncAdapter {
+    val requiresSnapshotOnRefresh: Boolean
+        get() = false
+
     suspend fun pullSnapshot(
         profileId: Int,
         pageSize: Int,

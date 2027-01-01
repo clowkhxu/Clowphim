@@ -29,6 +29,7 @@ import com.nuvio.app.features.watching.sync.ProgressDeltaEvent
 import com.nuvio.app.features.watching.sync.ProgressSyncRecord
 import com.nuvio.app.features.watching.sync.ProgressSyncAdapter
 import com.nuvio.app.features.watching.sync.SupabaseProgressSyncAdapter
+import com.nuvio.app.features.watching.sync.WorkerProgressSyncAdapter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
@@ -623,8 +624,9 @@ object WatchProgressRepository {
         profileId: Int,
         operationGeneration: Long,
     ) {
+        val adapter = activeProgressSyncAdapter()
         val cursorBeforeSnapshot = try {
-            syncAdapter.getDeltaCursor(profileId)
+            adapter.getDeltaCursor(profileId)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
@@ -633,6 +635,7 @@ object WatchProgressRepository {
         }
 
         pullFullFromAdapter(
+            adapter = adapter,
             profileId = profileId,
             resetDeltaState = cursorBeforeSnapshot == null,
             operationGeneration = operationGeneration,
@@ -651,6 +654,7 @@ object WatchProgressRepository {
         profileId: Int,
         operationGeneration: Long,
     ) {
+        val adapter = activeProgressSyncAdapter()
         if (!isActiveOperation(profileId, operationGeneration)) return
         log.d {
             "Watch progress delta sync start: profile=$profileId entries=${localEntryCount()} " +
@@ -659,7 +663,7 @@ object WatchProgressRepository {
         if (!deltaInitialized) {
             log.d { "Watch progress delta not initialized for profile $profileId; requesting cursor before snapshot" }
             val cursorBeforeSnapshot = try {
-                syncAdapter.getDeltaCursor(profileId)
+                adapter.getDeltaCursor(profileId)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
@@ -669,6 +673,7 @@ object WatchProgressRepository {
             if (cursorBeforeSnapshot == null) {
                 log.d { "Watch progress delta cursor unavailable for profile $profileId; using snapshot fallback" }
                 pullFullFromAdapter(
+                    adapter = adapter,
                     profileId = profileId,
                     resetDeltaState = true,
                     operationGeneration = operationGeneration,
@@ -678,6 +683,7 @@ object WatchProgressRepository {
 
             log.d { "Watch progress delta cursor before snapshot for profile $profileId is $cursorBeforeSnapshot" }
             pullFullFromAdapter(
+                adapter = adapter,
                 profileId = profileId,
                 resetDeltaState = false,
                 operationGeneration = operationGeneration,
@@ -704,7 +710,7 @@ object WatchProgressRepository {
         while (true) {
             log.d { "Pulling watch progress delta page $page for profile $profileId from cursor $cursor" }
             val events = try {
-                syncAdapter.pullDelta(
+                adapter.pullDelta(
                     profileId = profileId,
                     sinceEventId = cursor,
                     limit = WATCH_PROGRESS_DELTA_PAGE_SIZE,
@@ -714,6 +720,7 @@ object WatchProgressRepository {
             } catch (error: Throwable) {
                 log.w { "Watch progress delta pull unavailable, falling back to full pull: ${error.message}" }
                 pullFullFromAdapter(
+                    adapter = adapter,
                     profileId = profileId,
                     resetDeltaState = true,
                     operationGeneration = operationGeneration,
@@ -775,12 +782,13 @@ object WatchProgressRepository {
     }
 
     private suspend fun pullFullFromAdapter(
+        adapter: ProgressSyncAdapter,
         profileId: Int,
         resetDeltaState: Boolean,
         operationGeneration: Long,
         preserveLocalEntries: Boolean = true,
     ) {
-        val serverEntries = syncAdapter.pull(profileId = profileId)
+        val serverEntries = adapter.pull(profileId = profileId)
         if (!isActiveOperation(profileId, operationGeneration)) return
         log.d {
             "Watch progress snapshot fetched ${serverEntries.size} entries for profile $profileId " +
@@ -794,11 +802,27 @@ object WatchProgressRepository {
         migrateDirtyProgressKeys(reconciliation.migratedKeys)
         val dirtyBeforeApply = dirtyProgressKeysSnapshot()
         val updatedEntries = if (preserveLocalEntries) {
-            mergeWatchProgressEntriesPreservingUnsynced(
+            val mergedEntries = mergeWatchProgressEntriesPreservingUnsynced(
                 serverEntries = serverEntries,
                 localEntries = reconciliation.entries,
                 dirtyProgressKeys = dirtyBeforeApply,
             )
+            if (adapter.retainsLocalEntriesMissingFromSnapshot) {
+                val serverKeys = serverEntries.mapTo(mutableSetOf(), ProgressSyncRecord::resolvedProgressKey)
+                val mergedByKey = linkedMapOf<String, WatchProgressEntry>()
+                mergedEntries.forEach { entry ->
+                    mergedByKey[entry.resolvedProgressKey()] = entry
+                }
+                reconciliation.entries.forEach { entry ->
+                    val progressKey = entry.resolvedProgressKey()
+                    if (progressKey !in serverKeys && progressKey !in mergedByKey) {
+                        mergedByKey[progressKey] = entry
+                    }
+                }
+                mergedByKey.values.toList()
+            } else {
+                mergedEntries
+            }
         } else {
             val newestRemoteByKey = linkedMapOf<String, WatchProgressEntry>()
             serverEntries.forEach { record ->
@@ -943,12 +967,15 @@ object WatchProgressRepository {
             parentMetaId = contentId,
             parentMetaType = cached?.parentMetaType ?: contentType,
             videoId = videoId,
-            title = cached?.title?.takeIf { it.isNotBlank() } ?: contentId,
+            title = name?.takeIf { it.isNotBlank() }
+                ?: cached?.title?.takeIf { it.isNotBlank() }
+                ?: contentId,
             logo = cached?.logo,
-            poster = cached?.poster,
+            poster = poster?.takeIf { it.isNotBlank() } ?: cached?.poster,
             background = cached?.background,
             seasonNumber = season,
             episodeNumber = episode,
+            source = source ?: cached?.source ?: WatchProgressSourceLocal,
             episodeTitle = cached?.episodeTitle,
             episodeThumbnail = cached?.episodeThumbnail,
             lastPositionMs = position,
@@ -1528,7 +1555,7 @@ object WatchProgressRepository {
         val operationGeneration = profileGeneration.takeIf { profileId == currentProfileId }
         accountScopeSnapshot().launch {
             runCatching {
-                syncAdapter.push(profileId = profileId, entries = listOf(entry))
+                activeProgressSyncAdapter().push(profileId = profileId, entries = listOf(entry))
                 recordSuccessfulPush(
                     profileId = profileId,
                     operationGeneration = operationGeneration,
@@ -1547,12 +1574,15 @@ object WatchProgressRepository {
         accountScopeSnapshot().launch {
             runCatching {
                 if (entries.isEmpty()) return@runCatching
-                syncAdapter.delete(profileId = profileId, entries = entries)
+                activeProgressSyncAdapter().delete(profileId = profileId, entries = entries)
             }.onFailure { e ->
                 log.e(e) { "Failed to push watch progress delete" }
             }
         }
     }
+
+    private fun activeProgressSyncAdapter(): ProgressSyncAdapter =
+        if (AuthRepository.currentWorkerToken() != null) WorkerProgressSyncAdapter else syncAdapter
 
     private fun publish() {
         val entries = currentEntries()
