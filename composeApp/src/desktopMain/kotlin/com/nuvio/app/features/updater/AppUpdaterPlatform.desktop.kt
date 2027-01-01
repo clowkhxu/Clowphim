@@ -54,8 +54,8 @@ actual object AppUpdaterPlatform {
         get() = currentOs != DesktopUpdaterOs.UNKNOWN && linuxInstallMethod != LinuxInstallMethod.FLATPAK
 
     actual val releaseSource: AppUpdateReleaseSource = AppUpdateReleaseSource(
-        owner = "NuvioMedia",
-        repo = "NuvioDesktop",
+        owner = "clowkhxu",
+        repo = "Clowphim",
         channelBranch = null,
         includePrereleases = true,
         userAgent = "NuvioDesktop",

@@ -62,12 +62,13 @@ jobs:
           VERSION_KEY: VERSION_NAME
           VERSION_BUILD_KEY: VERSION_CODE
           VERSION_FIRST_PARENT: "true"
-        run: ./scripts/release-metadata.sh "${GITHUB_SHA}" >> "${GITHUB_OUTPUT}"
+        run: bash .github/scripts/release-metadata.sh "${GITHUB_SHA}" >> "${GITHUB_OUTPUT}"
 
       - name: Validate release state
         env:
           RELEASE_TAG: ${{ steps.release.outputs.version }}
           CURRENT_BUMP: ${{ steps.release.outputs.current_bump }}
+          PREVIOUS_BUMP: ${{ steps.release.outputs.previous_bump }}
           RELEASE_COMMIT: ${{ steps.release.outputs.release_commit }}
           RELEASE_REF_TYPE: ${{ github.ref_type }}
           RELEASE_MODE: ${{ inputs.mode }}
@@ -78,8 +79,8 @@ jobs:
             exit 1
           fi
 
-          if [[ "${RELEASE_MODE}" != "build-only" && "${RELEASE_TARGET}" != "all" ]]; then
-            echo "Release validation, draft, and publish modes require target=all." >&2
+          if [[ ( "${RELEASE_MODE}" == "draft" || "${RELEASE_MODE}" == "publish" ) && "${RELEASE_TARGET}" != "all" ]]; then
+            echo "Draft and publish modes require target=all." >&2
             exit 1
           fi
 
@@ -93,16 +94,18 @@ jobs:
               exit 1
             fi
 
-            unexpected_changes="$(
-              git diff --name-only "${CURRENT_BUMP}..${RELEASE_COMMIT}" \
-                | grep -Ev '^(\.github/workflows/desktop-release\.yml|scripts/(generate-release-notes|release-metadata)\.sh)$' \
-                || true
-            )"
-            if [[ -n "${unexpected_changes}" ]]; then
-              echo "The desktop version bump must be the final application change before release." >&2
-              echo "Unexpected files changed after the bump:" >&2
-              echo "${unexpected_changes}" >&2
-              exit 1
+            if [[ -n "${PREVIOUS_BUMP}" ]]; then
+              unexpected_changes="$(
+                git diff --name-only "${CURRENT_BUMP}..${RELEASE_COMMIT}" \
+                  | grep -Ev '^(\.github/workflows/desktop-release\.yml|\.github/scripts/release-metadata\.sh|scripts/generate-release-notes\.sh)$' \
+                  || true
+              )"
+              if [[ -n "${unexpected_changes}" ]]; then
+                echo "The desktop version bump must be the final application change before release." >&2
+                echo "Unexpected files changed after the bump:" >&2
+                echo "${unexpected_changes}" >&2
+                exit 1
+              fi
             fi
           fi
 
@@ -113,13 +116,17 @@ jobs:
           CURRENT_BUMP: ${{ steps.release.outputs.current_bump }}
           EXCLUDE_COMMITS: ${{ inputs.exclude_commits }}
         run: |
-          ./scripts/generate-release-notes.sh \
-            --from "${PREVIOUS_BUMP}" \
-            --to "${CURRENT_BUMP}" \
-            --repository "${GITHUB_REPOSITORY}" \
-            --repository-history \
-            --exclude "${EXCLUDE_COMMITS}" \
-            > release-notes.md
+          if [[ -z "${PREVIOUS_BUMP}" ]]; then
+            printf '%s\n' "Initial Clowphim desktop release." > release-notes.md
+          else
+            ./scripts/generate-release-notes.sh \
+              --from "${PREVIOUS_BUMP}" \
+              --to "${CURRENT_BUMP}" \
+              --repository "${GITHUB_REPOSITORY}" \
+              --repository-history \
+              --exclude "${EXCLUDE_COMMITS}" \
+              > release-notes.md
+          fi
 
           if [[ ! -s release-notes.md ]]; then
             echo "No desktop repository release-note commits were found." >&2
@@ -950,7 +957,7 @@ jobs:
           update_information="gh-releases-zsync|${repo_owner}|${repo_name}|latest|Nuvio-Linux-x86_64-*.AppImage.zsync"
 
           export APPIMAGETOOL="${appimagetool_path}"
-          export APPIMAGE_WEBSITE_URL="https://github.com/NuvioMedia/NuvioDesktop"
+          export APPIMAGE_WEBSITE_URL="https://github.com/clowkhxu/Clowphim"
 
           if [[ "${{ inputs.mode }}" == "publish" ]]; then
             export UPDATE_INFORMATION="${update_information}"

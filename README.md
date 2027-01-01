@@ -8,13 +8,13 @@
     Bring your own sources. Nuvio turns them into a library with artwork, ratings, subtitles, and your place saved on every screen.
   </p>
 
-  [Website](https://nuvio.tv) · [GitHub releases](https://github.com/NuvioMedia/NuvioDesktop/releases/latest) · [Support Nuvio](https://nuvio.tv/support)
+  [Website](https://nuvio.tv) · [GitHub releases](https://github.com/clowkhxu/Clowphim/releases/latest) · [Support Nuvio](https://nuvio.tv/support)
 
 </div>
 
 ## Get Nuvio Desktop
 
-Download the latest build from [GitHub Releases](https://github.com/NuvioMedia/NuvioDesktop/releases/latest).
+Download the latest build from [GitHub Releases](https://github.com/clowkhxu/Clowphim/releases/latest).
 
 - Windows: MSI installer
 - macOS: DMG installer
@@ -23,8 +23,8 @@ Download the latest build from [GitHub Releases](https://github.com/NuvioMedia/N
 ## Build from source
 
 ```bash
-git clone https://github.com/NuvioMedia/NuvioDesktop.git
-cd NuvioDesktop
+git clone https://github.com/clowkhxu/Clowphim.git
+cd Clowphim
 ```
 
 ### Run the app

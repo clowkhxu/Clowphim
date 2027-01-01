@@ -46,12 +46,13 @@ jobs:
 
       - name: Read release metadata
         id: release
-        run: ./scripts/release-metadata.sh "${GITHUB_SHA}" >> "${GITHUB_OUTPUT}"
+        run: bash .github/scripts/release-metadata.sh "${GITHUB_SHA}" >> "${GITHUB_OUTPUT}"
 
       - name: Validate release state
         env:
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           CURRENT_BUMP: ${{ steps.release.outputs.current_bump }}
+          PREVIOUS_BUMP: ${{ steps.release.outputs.previous_bump }}
           RELEASE_COMMIT: ${{ steps.release.outputs.release_commit }}
           RELEASE_BRANCH: ${{ github.ref_name }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
@@ -76,16 +77,18 @@ jobs:
             exit 1
           fi
 
-          unexpected_changes="$(
-            git diff --name-only "${CURRENT_BUMP}..${RELEASE_COMMIT}" \
-              | grep -Ev '^(\.github/workflows/(android-release|update-store-source)\.yml|store(-beta)?\.json|scripts/(build-ios-ipa|generate-release-notes|prepare-ios-dependencies|release-metadata)\.sh|scripts/update-store-source\.py)$' \
-              || true
-          )"
-          if [[ -n "${unexpected_changes}" ]]; then
-            echo "The version bump must be the final application change before release." >&2
-            echo "Unexpected files changed after the bump:" >&2
-            echo "${unexpected_changes}" >&2
-            exit 1
+          if [[ -n "${PREVIOUS_BUMP}" ]]; then
+            unexpected_changes="$(
+              git diff --name-only "${CURRENT_BUMP}..${RELEASE_COMMIT}" \
+                | grep -Ev '^(\.github/workflows/(android-release|update-store-source)\.yml|\.github/scripts/release-metadata\.sh|store(-beta)?\.json|scripts/(build-ios-ipa|generate-release-notes|prepare-ios-dependencies)\.sh|scripts/update-store-source\.py)$' \
+                || true
+            )"
+            if [[ -n "${unexpected_changes}" ]]; then
+              echo "The version bump must be the final application change before release." >&2
+              echo "Unexpected files changed after the bump:" >&2
+              echo "${unexpected_changes}" >&2
+              exit 1
+            fi
           fi
 
           if [[ "${RELEASE_MODE}" != "dry-run" ]]; then
@@ -113,12 +116,16 @@ jobs:
           EXCLUDE_COMMITS: ${{ inputs.exclude_commits }}
           RELEASE_MODE: ${{ inputs.mode }}
         run: |
-          ./scripts/generate-release-notes.sh \
-            --from "${PREVIOUS_BUMP}" \
-            --to "${CURRENT_BUMP}" \
-            --repository "${GITHUB_REPOSITORY}" \
-            --exclude "${EXCLUDE_COMMITS}" \
-            > release-notes.md
+          if [[ -z "${PREVIOUS_BUMP}" ]]; then
+            printf '%s\n' 'Initial Clowphim release.' > release-notes.md
+          else
+            ./scripts/generate-release-notes.sh \
+              --from "${PREVIOUS_BUMP}" \
+              --to "${CURRENT_BUMP}" \
+              --repository "${GITHUB_REPOSITORY}" \
+              --exclude "${EXCLUDE_COMMITS}" \
+              > release-notes.md
+          fi
 
           if [[ ! -s release-notes.md ]]; then
             if [[ "${RELEASE_MODE}" == "publish" ]]; then
