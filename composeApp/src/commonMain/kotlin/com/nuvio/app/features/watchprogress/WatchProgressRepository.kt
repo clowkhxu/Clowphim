@@ -810,7 +810,7 @@ object WatchProgressRepository {
             if (adapter.retainsLocalEntriesMissingFromSnapshot) {
                 val serverKeys = serverEntries.mapTo(mutableSetOf(), ProgressSyncRecord::resolvedProgressKey)
                 val mergedByKey = linkedMapOf<String, WatchProgressEntry>()
-                mergedEntries.forEach { entry ->
+                mergedEntries.values.forEach { entry ->
                     mergedByKey[entry.resolvedProgressKey()] = entry
                 }
                 reconciliation.entries.forEach { entry ->
@@ -821,7 +821,7 @@ object WatchProgressRepository {
                 }
                 mergedByKey.values.toList()
             } else {
-                mergedEntries
+                mergedEntries.values.toList()
             }
         } else {
             val newestRemoteByKey = linkedMapOf<String, WatchProgressEntry>()
@@ -833,7 +833,7 @@ object WatchProgressRepository {
                     newestRemoteByKey[key] = candidate
                 }
             }
-            newestRemoteByKey
+            newestRemoteByKey.values.toList()
         }
         replaceLocalEntries(updatedEntries)
         acknowledgeDirtyProgressFromSnapshot(
