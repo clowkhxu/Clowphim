@@ -374,7 +374,11 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         pipRestoreLabel = stringResource(Res.string.compose_player_pip_restore),
         pipWindowTitle = stringResource(Res.string.compose_player_pip_window_title),
         playbackErrorTitle = stringResource(Res.string.compose_player_playback_error),
-        playbackErrorMessage = errorMessage.orEmpty(),
+        playbackErrorMessage = if (errorMessage == null) {
+            ""
+        } else {
+            stringResource(Res.string.player_unable_to_play_stream)
+        },
         playbackErrorActionLabel = stringResource(Res.string.compose_player_go_back),
         sourcesPanelTitle = stringResource(Res.string.compose_player_panel_sources),
         episodesPanelTitle = stringResource(Res.string.compose_player_panel_episodes),

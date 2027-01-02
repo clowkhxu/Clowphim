@@ -201,6 +201,7 @@ internal fun AppGate(
     var editingProfile by remember { mutableStateOf<NuvioProfile?>(null) }
     var startupUnlockProfileIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var autoSkipProfileSelection by rememberSaveable { mutableStateOf(false) }
+    var requireManualProfileSelection by rememberSaveable { mutableStateOf(false) }
     var profileSelectionLoading by rememberSaveable { mutableStateOf(false) }
     var pendingProfileIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var profilePreload by remember { mutableStateOf<Job?>(null) }
@@ -341,6 +342,7 @@ internal fun AppGate(
                 return@launch
             }
             selectProfile(profile, sync = authState is AuthState.Authenticated)
+            requireManualProfileSelection = false
             gateScreen = AppGateScreen.Main.name
             if (!renderMainContent) {
                 onActivate?.invoke(AppScreenTab.Home)
@@ -374,6 +376,7 @@ internal fun AppGate(
 
     suspend fun enterProfileGate(profiles: List<NuvioProfile>, syncOnEnter: Boolean) {
         profileSelectionLoading = false
+        requireManualProfileSelection = false
         if (profiles.isEmpty()) {
             autoSkipProfileSelection = true
             gateScreen = AppGateScreen.ProfileSelection.name
@@ -437,6 +440,7 @@ internal fun AppGate(
                     cachedProfileEntry?.cancel()
                     ProfileRepository.clearInMemory()
                     profileSelectionLoading = false
+                    requireManualProfileSelection = false
                     gateScreen = AppGateScreen.Auth.name
                 }
             }
@@ -447,7 +451,13 @@ internal fun AppGate(
                 // profile; let it finish rather than switching to it again. The main content
                 // pulls the profile from the server once the session is authenticated.
                 cachedProfileEntry?.join()
-                if (gateScreen == AppGateScreen.Loading.name || gateScreen == AppGateScreen.Auth.name) {
+                if (gateScreen == AppGateScreen.Auth.name) {
+                    requireManualProfileSelection = true
+                    autoSkipProfileSelection = false
+                    profileSelectionLoading = false
+                    startupUnlockProfileIndex = null
+                    gateScreen = AppGateScreen.ProfileSelection.name
+                } else if (gateScreen == AppGateScreen.Loading.name) {
                     enterProfileGate(ProfileRepository.state.value.profiles, syncOnEnter = true)
                 }
             }
@@ -621,9 +631,9 @@ internal fun AppGate(
                     ControllerManager.updateScreenContext(
                         ControllerScreenContext(
                             screenType = ControllerScreenType.ProfileSelection,
-                            canNavigateBack = !autoSkipProfileSelection,
+                            canNavigateBack = !autoSkipProfileSelection && !requireManualProfileSelection,
                             selectLabel = "Select",
-                            backLabel = if (!autoSkipProfileSelection) "Back" else "Home",
+                            backLabel = if (!autoSkipProfileSelection && !requireManualProfileSelection) "Back" else "Home",
                         ),
                     )
                     onDispose {
@@ -646,9 +656,10 @@ internal fun AppGate(
                 onLoadingShown = ::completeProfileSelection,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                val onBack: (() -> Unit)? = if (!autoSkipProfileSelection) {
+                val onBack: (() -> Unit)? = if (!autoSkipProfileSelection && !requireManualProfileSelection) {
                     {
                         skipProfileSelectionEnterAnimation = false
+                        requireManualProfileSelection = false
                         gateScreen = AppGateScreen.Main.name
                     }
                 } else {
@@ -663,7 +674,11 @@ internal fun AppGate(
                     onProfileSelected = { profile ->
                         if (
                             !profileSelectionLoading &&
-                            (autoSkipProfileSelection || profile.profileIndex != ProfileRepository.state.value.activeProfile?.profileIndex)
+                            (
+                                requireManualProfileSelection ||
+                                    autoSkipProfileSelection ||
+                                    profile.profileIndex != ProfileRepository.state.value.activeProfile?.profileIndex
+                                )
                         ) {
                             profileSelectionLoading = true
                             skipProfileSelectionEnterAnimation = false
@@ -684,7 +699,11 @@ internal fun AppGate(
                     startupUnlockProfileIndex = startupUnlockProfileIndex,
                     interactionEnabled = !profileSelectionLoading,
                     onBack = onBack,
-                    activeProfileIndex = if (autoSkipProfileSelection) null else profileState.activeProfile?.profileIndex,
+                    activeProfileIndex = if (autoSkipProfileSelection || requireManualProfileSelection) {
+                        null
+                    } else {
+                        profileState.activeProfile?.profileIndex
+                    },
                     onHoverColorChange = { hoveredProfileColor = it },
                     modifier = Modifier.fillMaxSize(),
                 )

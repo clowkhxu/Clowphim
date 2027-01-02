@@ -20,6 +20,9 @@ import com.nuvio.app.features.player.skip.NextEpisodeCard
 import com.nuvio.app.features.player.skip.NextEpisodeInfo
 import com.nuvio.app.features.player.skip.SkipIntroButton
 import com.nuvio.app.features.player.skip.SkipInterval
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.player_unable_to_play_stream
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun BoxScope.PlayerPlaybackOverlays(
@@ -166,7 +169,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
 
     if (errorMessage != null) {
         ErrorModal(
-            message = errorMessage,
+            message = stringResource(Res.string.player_unable_to_play_stream),
             onPlayWithoutAudio = onPlayWithoutAudio,
             onDismiss = onDismissError,
         )
