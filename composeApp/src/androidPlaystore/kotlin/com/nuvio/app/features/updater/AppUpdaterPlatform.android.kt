@@ -8,11 +8,12 @@ import org.jetbrains.compose.resources.getString
 
 actual object AppUpdaterPlatform {
     actual val isSupported: Boolean = false
+    actual val supportsDirectInstall: Boolean = false
     actual val isDebugBuild: Boolean = false
     actual val hasSingleUpdateChannel: Boolean = false
 
     actual val releaseSource: AppUpdateReleaseSource = AppUpdateReleaseSource(
-        owner = "clowkhxu",
+        owner = "clow-2",
         repo = "Clowphim",
         channelBranch = "cmp-rewrite",
         userAgent = "Clowphim",

@@ -7,19 +7,20 @@ import nuvio.composeapp.generated.resources.updates_not_available
 import org.jetbrains.compose.resources.getString
 
 actual object AppUpdaterPlatform {
-    actual val isSupported: Boolean = false
+    actual val isSupported: Boolean = true
+    actual val supportsDirectInstall: Boolean = false
     actual val isDebugBuild: Boolean = false
-    actual val hasSingleUpdateChannel: Boolean = false
+    actual val hasSingleUpdateChannel: Boolean = true
 
     actual val releaseSource: AppUpdateReleaseSource = AppUpdateReleaseSource(
-        owner = "clowkhxu",
+        owner = "clow-2",
         repo = "Clowphim",
         channelBranch = "cmp-rewrite",
         userAgent = "Clowphim",
     )
 
     actual val assetSelector: AppUpdateAssetSelector = AppUpdateAssetSelector(
-        fileExtensions = emptyList(),
+        fileExtensions = listOf(".ipa"),
     )
 
     actual val currentVersionName: String = AppVersionConfig.VERSION_NAME

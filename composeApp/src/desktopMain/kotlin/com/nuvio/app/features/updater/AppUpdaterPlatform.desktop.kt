@@ -37,6 +37,7 @@ private val desktopUpdaterHttpClient: HttpClient = HttpClient.newBuilder()
 actual object AppUpdaterPlatform {
     private val currentOs: DesktopUpdaterOs = DesktopUpdaterOs.current()
     private val store = DesktopStorage.store(desktopUpdaterPreferencesName)
+    actual val supportsDirectInstall: Boolean = true
     actual val isDebugBuild: Boolean = false
     actual val hasSingleUpdateChannel: Boolean = true
 
@@ -54,7 +55,7 @@ actual object AppUpdaterPlatform {
         get() = currentOs != DesktopUpdaterOs.UNKNOWN && linuxInstallMethod != LinuxInstallMethod.FLATPAK
 
     actual val releaseSource: AppUpdateReleaseSource = AppUpdateReleaseSource(
-        owner = "clowkhxu",
+        owner = "clow-2",
         repo = "Clowphim",
         channelBranch = null,
         includePrereleases = true,

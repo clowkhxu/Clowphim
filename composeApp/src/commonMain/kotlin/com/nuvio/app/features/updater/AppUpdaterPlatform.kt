@@ -17,6 +17,7 @@ data class AppUpdateAssetSelector(
 
 expect object AppUpdaterPlatform {
     val isSupported: Boolean
+    val supportsDirectInstall: Boolean
     val isDebugBuild: Boolean
     val hasSingleUpdateChannel: Boolean
 

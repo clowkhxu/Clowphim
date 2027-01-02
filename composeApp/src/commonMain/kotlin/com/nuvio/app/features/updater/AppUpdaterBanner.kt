@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -89,6 +90,7 @@ fun AppUpdaterHost(
     }
 
     val state by controller.uiState.collectAsStateWithLifecycle()
+    val uriHandler = LocalUriHandler.current
     var showReleaseNotes by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(controller) {
@@ -119,6 +121,9 @@ fun AppUpdaterHost(
                     update = availableUpdate,
                     onDownload = controller::downloadUpdate,
                     onInstall = controller::installDownloadedUpdate,
+                    onOpenReleasePage = {
+                        availableUpdate.releaseUrl?.let(uriHandler::openUri)
+                    },
                     onShowReleaseNotes = { showReleaseNotes = true },
                     onDismiss = controller::dismissDialog,
                 )
@@ -162,6 +167,7 @@ private fun AppUpdateBanner(
     update: AppUpdate,
     onDownload: () -> Unit,
     onInstall: () -> Unit,
+    onOpenReleasePage: () -> Unit,
     onShowReleaseNotes: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -272,15 +278,23 @@ private fun AppUpdateBanner(
 
             if (!state.isDownloading && !debugTestComplete) {
                 Button(
-                    onClick = if (state.downloadedUpdatePath != null) onInstall else onDownload,
-                    enabled = state.downloadedUpdatePath != null || state.isUpdateAvailable,
+                    onClick = when {
+                        AppUpdaterPlatform.supportsDirectInstall && state.downloadedUpdatePath != null -> onInstall
+                        AppUpdaterPlatform.supportsDirectInstall -> onDownload
+                        else -> onOpenReleasePage
+                    },
+                    enabled = if (AppUpdaterPlatform.supportsDirectInstall) {
+                        state.downloadedUpdatePath != null || state.isUpdateAvailable
+                    } else {
+                        update.releaseUrl != null
+                    },
                     modifier = Modifier.heightIn(min = 40.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Text(
-                        if (state.downloadedUpdatePath != null) {
+                        if (AppUpdaterPlatform.supportsDirectInstall && state.downloadedUpdatePath != null) {
                             stringResource(Res.string.action_install)
-                        } else if (state.errorMessage != null) {
+                        } else if (AppUpdaterPlatform.supportsDirectInstall && state.errorMessage != null) {
                             stringResource(Res.string.action_retry)
                         } else {
                             stringResource(Res.string.action_update)
