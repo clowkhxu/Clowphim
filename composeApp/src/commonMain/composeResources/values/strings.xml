@@ -730,6 +730,13 @@
     <string name="settings_account_plan">Plan</string>
     <string name="settings_account_plan_free">Free</string>
     <string name="settings_account_plan_vip">VIP</string>
+    <string name="settings_account_redeem_code_action">Redeem code</string>
+    <string name="settings_account_redeem_code_action_busy">Redeeming…</string>
+    <string name="settings_account_redeem_code_description">Enter a code to activate or extend VIP on this account.</string>
+    <string name="settings_account_redeem_code_failed">Could not redeem the code.</string>
+    <string name="settings_account_redeem_code_placeholder">Enter redeem code</string>
+    <string name="settings_account_redeem_code_success">Code redeemed successfully.</string>
+    <string name="settings_account_redeem_code_title">Redeem code</string>
     <string name="settings_account_sign_out">Sign Out</string>
     <string name="settings_account_sign_out_confirm_message">You will be returned to the login screen.</string>
     <string name="settings_account_sign_out_confirm_title">Sign Out?</string>

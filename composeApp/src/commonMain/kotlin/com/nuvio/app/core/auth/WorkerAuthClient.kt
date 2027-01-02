@@ -35,6 +35,28 @@ internal object WorkerAuthClient {
         return decode(response.status, response.bodyAsText())
     }
 
+    suspend fun redeemCode(token: String, code: String): WorkerRedeemResult {
+        val response = client.post("$baseUrl/redeem") {
+            contentType(ContentType.Application.Json)
+            accept(ContentType.Application.Json)
+            header("Authorization", "Bearer $token")
+            setBody(json.encodeToString(WorkerRedeemRequest(code.trim())))
+        }
+        val payload = decodeResponse(response.status, response.bodyAsText())
+        val newToken = payload.token?.takeIf { it.isNotBlank() }
+            ?: throw WorkerAuthException(response.status.value, "Worker không trả về token mới.")
+        val user = payload.user
+            ?: throw WorkerAuthException(response.status.value, "Worker không trả về thông tin tài khoản.")
+        val profiles = payload.profiles
+            ?: throw WorkerAuthException(response.status.value, "Worker không trả về danh sách hồ sơ.")
+        return WorkerRedeemResult(
+            token = newToken,
+            user = user,
+            profiles = profiles,
+            message = payload.message.orEmpty(),
+        )
+    }
+
     suspend fun profiles(token: String): List<WorkerProfile> {
         val response = client.get("$baseUrl/profiles") {
             accept(ContentType.Application.Json)
@@ -227,7 +249,10 @@ internal object WorkerAuthClient {
         val response = runCatching { json.decodeFromString<WorkerResponse>(body) }
             .getOrElse { throw WorkerAuthException(status.value, "Phản hồi Worker không hợp lệ.") }
         if (status.value !in 200..299 || response.status != "success") {
-            throw WorkerAuthException(status.value, response.message ?: "Yêu cầu Worker thất bại.")
+            throw WorkerAuthException(
+                status.value,
+                response.message ?: response.error ?: "Yêu cầu Worker thất bại.",
+            )
         }
         return response
     }
@@ -252,9 +277,15 @@ private data class Credentials(
 )
 
 @Serializable
+private data class WorkerRedeemRequest(
+    val code: String,
+)
+
+@Serializable
 private data class WorkerResponse(
     val status: String? = null,
     val message: String? = null,
+    val error: String? = null,
     val token: String? = null,
     val user: WorkerUser? = null,
     val profiles: List<WorkerProfile>? = null,
@@ -351,6 +382,13 @@ internal data class WorkerUser(
 internal data class WorkerAuthResult(
     val token: String?,
     val user: WorkerUser,
+)
+
+internal data class WorkerRedeemResult(
+    val token: String,
+    val user: WorkerUser,
+    val profiles: List<WorkerProfile>,
+    val message: String,
 )
 
 @Serializable

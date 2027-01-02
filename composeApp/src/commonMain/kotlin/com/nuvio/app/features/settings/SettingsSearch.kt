@@ -1231,8 +1231,25 @@ private fun settingsSearchResults(
 
     if (terms.isEmpty()) return emptyList()
 
+    val isAddonQuery = terms.any { term ->
+        term.replace("-", "").startsWith("addon")
+    }
+    val addonRelatedKeys = setOf(
+        "addons",
+        "content-discovery",
+        "stream-addon-logo",
+        "stream-timeout",
+        "allowed-addons",
+        "prefer-binge",
+        "tmdb",
+    )
+
     return entries.filter { entry ->
-        terms.all { term -> entry.searchableText.contains(term) }
+        val isAddonRelated = entry.key in addonRelatedKeys ||
+            (entry.target as? SettingsSearchTarget.Page)?.page == SettingsPage.Addons ||
+            entry.searchableText.contains("addon")
+        (!isAddonQuery || !isAddonRelated) &&
+            terms.all { term -> entry.searchableText.contains(term) }
     }
 }
 

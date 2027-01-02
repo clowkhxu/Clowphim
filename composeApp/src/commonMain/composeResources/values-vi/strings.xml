@@ -691,6 +691,13 @@
     <string name="settings_account_plan">Gói</string>
     <string name="settings_account_plan_free">Free</string>
     <string name="settings_account_plan_vip">VIP</string>
+    <string name="settings_account_redeem_code_action">Đổi mã</string>
+    <string name="settings_account_redeem_code_action_busy">Đang đổi mã…</string>
+    <string name="settings_account_redeem_code_description">Nhập mã để kích hoạt hoặc gia hạn VIP cho tài khoản này.</string>
+    <string name="settings_account_redeem_code_failed">Không thể đổi mã.</string>
+    <string name="settings_account_redeem_code_placeholder">Nhập mã redeem</string>
+    <string name="settings_account_redeem_code_success">Đổi mã thành công.</string>
+    <string name="settings_account_redeem_code_title">Đổi mã</string>
     <string name="settings_account_sign_out">Đăng xuất</string>
     <string name="settings_account_sign_out_confirm_message">Bạn sẽ quay lại màn hình đăng nhập</string>
     <string name="settings_account_sign_out_confirm_title">Đăng xuất?</string>

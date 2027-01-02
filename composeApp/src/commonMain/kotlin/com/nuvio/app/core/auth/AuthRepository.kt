@@ -164,6 +164,25 @@ object AuthRepository {
             WorkerAuthClient.login(email, password)
         }
 
+    internal suspend fun redeemWorkerCode(code: String): WorkerRedeemResult {
+        val authState = state.value as? AuthState.Authenticated
+        val session = workerSession?.takeIf { authState?.isWorkerAccount == true }
+            ?: throw WorkerAuthException(401, "Đăng nhập tài khoản Worker để đổi mã.")
+        if (code.isBlank()) throw WorkerAuthException(400, "Vui lòng nhập mã redeem.")
+
+        _error.value = null
+        val result = WorkerAuthClient.redeemCode(session.token, code)
+        if (workerSession != session) {
+            throw WorkerAuthException(409, "Phiên đăng nhập đã thay đổi. Vui lòng thử lại.")
+        }
+
+        val refreshed = session.copy(token = result.token, user = result.user)
+        AuthStorage.saveWorkerSession(workerSessionJson.encodeToString(refreshed))
+        workerSession = refreshed
+        publishWorkerSession(refreshed)
+        return result
+    }
+
     private suspend fun authenticateWithWorker(
         operation: String,
         fallbackError: String,

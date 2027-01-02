@@ -32,10 +32,12 @@ import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.core.format.formatLocalDateTime
 import com.nuvio.app.core.ui.NuvioPrimaryButton
+import com.nuvio.app.core.ui.NuvioInputField
 import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.core.ui.NuvioSurfaceCard
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.features.profiles.ProfileRepository
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_cancel
@@ -52,6 +54,13 @@ import nuvio.composeapp.generated.resources.settings_account_expiry_unavailable
 import nuvio.composeapp.generated.resources.settings_account_plan
 import nuvio.composeapp.generated.resources.settings_account_plan_free
 import nuvio.composeapp.generated.resources.settings_account_plan_vip
+import nuvio.composeapp.generated.resources.settings_account_redeem_code_action
+import nuvio.composeapp.generated.resources.settings_account_redeem_code_action_busy
+import nuvio.composeapp.generated.resources.settings_account_redeem_code_description
+import nuvio.composeapp.generated.resources.settings_account_redeem_code_failed
+import nuvio.composeapp.generated.resources.settings_account_redeem_code_placeholder
+import nuvio.composeapp.generated.resources.settings_account_redeem_code_success
+import nuvio.composeapp.generated.resources.settings_account_redeem_code_title
 import nuvio.composeapp.generated.resources.settings_account_status_refresh_failed
 import nuvio.composeapp.generated.resources.settings_account_not_signed_in
 import nuvio.composeapp.generated.resources.settings_account_sign_out
@@ -82,7 +91,13 @@ private fun AccountSettingsBody(
     var deleteErrorMessage by remember { mutableStateOf<String?>(null) }
     var workerUser by remember { mutableStateOf(AuthRepository.currentWorkerUser()) }
     var workerRefreshError by remember { mutableStateOf(false) }
+    var redeemCode by remember { mutableStateOf("") }
+    var redeemMessage by remember { mutableStateOf<String?>(null) }
+    var redeemSucceeded by remember { mutableStateOf(false) }
+    var isRedeeming by remember { mutableStateOf(false) }
     val deleteAccountFallbackMessage = stringResource(Res.string.auth_account_deletion_failed)
+    val redeemSuccessFallbackMessage = stringResource(Res.string.settings_account_redeem_code_success)
+    val redeemFailureFallbackMessage = stringResource(Res.string.settings_account_redeem_code_failed)
     val account = authState as? AuthState.Authenticated
     val canDeleteAccount = AppFeaturePolicy.accountDeletionEnabled &&
         account != null &&
@@ -175,6 +190,81 @@ private fun AccountSettingsBody(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
+
+        if (account?.isWorkerAccount == true) {
+            NuvioSurfaceCard {
+                Text(
+                    text = stringResource(Res.string.settings_account_redeem_code_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(Res.string.settings_account_redeem_code_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                NuvioInputField(
+                    value = redeemCode,
+                    onValueChange = {
+                        redeemCode = it
+                        redeemMessage = null
+                    },
+                    placeholder = stringResource(Res.string.settings_account_redeem_code_placeholder),
+                )
+                redeemMessage?.let { message ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (redeemSucceeded) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                NuvioPrimaryButton(
+                    text = stringResource(
+                        if (isRedeeming) {
+                            Res.string.settings_account_redeem_code_action_busy
+                        } else {
+                            Res.string.settings_account_redeem_code_action
+                        },
+                    ),
+                    enabled = redeemCode.isNotBlank() && !isRedeeming,
+                    onClick = {
+                        if (isRedeeming || redeemCode.isBlank()) return@NuvioPrimaryButton
+                        isRedeeming = true
+                        redeemMessage = null
+                        scope.launch {
+                            try {
+                                val result = AuthRepository.redeemWorkerCode(redeemCode)
+                                ProfileRepository.applyRedeemedProfiles(
+                                    remoteProfiles = result.profiles,
+                                    userId = result.user.id.toString(),
+                                )
+                                workerUser = result.user
+                                redeemCode = ""
+                                redeemSucceeded = true
+                                redeemMessage = result.message.ifBlank { redeemSuccessFallbackMessage }
+                            } catch (error: kotlinx.coroutines.CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                redeemSucceeded = false
+                                redeemMessage = error.message?.takeIf { it.isNotBlank() }
+                                    ?: redeemFailureFallbackMessage
+                            } finally {
+                                isRedeeming = false
+                            }
+                        }
+                    },
+                )
             }
         }
 
