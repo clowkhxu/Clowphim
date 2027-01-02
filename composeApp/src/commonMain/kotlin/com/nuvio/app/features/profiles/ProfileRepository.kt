@@ -208,6 +208,15 @@ object ProfileRepository {
         lastRemoteProfilesPullEpochMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
     }
 
+    internal fun applyAuthenticatedWorkerProfiles(remoteProfiles: List<WorkerProfile>) {
+        val authState = AuthRepository.state.value as? AuthState.Authenticated ?: return
+        if (!authState.isWorkerAccount) return
+
+        applyWorkerProfiles(remoteProfiles, authState.userId)
+        lastRemoteProfilesUserId = authState.userId
+        lastRemoteProfilesPullEpochMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
+    }
+
     private suspend fun pullWorkerProfiles(
         authState: AuthState.Authenticated,
     ): List<NuvioProfile>? {

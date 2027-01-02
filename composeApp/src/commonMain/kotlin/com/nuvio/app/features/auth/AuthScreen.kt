@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -85,6 +86,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.features.settings.AppBrandWordmark
+import com.nuvio.app.features.profiles.ProfileRepository
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.PI
@@ -95,6 +97,14 @@ import nuvio.composeapp.generated.resources.compose_auth_already_have_account
 import nuvio.composeapp.generated.resources.compose_auth_create_account
 import nuvio.composeapp.generated.resources.compose_auth_dont_have_account
 import nuvio.composeapp.generated.resources.compose_auth_email
+import nuvio.composeapp.generated.resources.compose_auth_email_provider_not_allowed
+import nuvio.composeapp.generated.resources.compose_auth_otp_code
+import nuvio.composeapp.generated.resources.compose_auth_otp_expires
+import nuvio.composeapp.generated.resources.compose_auth_otp_resend
+import nuvio.composeapp.generated.resources.compose_auth_otp_sent
+import nuvio.composeapp.generated.resources.compose_auth_full_name
+import nuvio.composeapp.generated.resources.compose_auth_send_otp
+import nuvio.composeapp.generated.resources.compose_auth_send_otp_cooldown
 import nuvio.composeapp.generated.resources.compose_auth_password
 import nuvio.composeapp.generated.resources.compose_auth_sign_in
 import nuvio.composeapp.generated.resources.compose_auth_sign_in_subtitle
@@ -173,29 +183,79 @@ fun AuthScreen(
     val serverConnectionState by ServerConnectionController.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
+    val emailProviderError = stringResource(Res.string.compose_auth_email_provider_not_allowed)
+    val otpSentFallback = stringResource(Res.string.compose_auth_otp_sent)
     var isSignUp by rememberSaveable { mutableStateOf(false) }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var fullName by rememberSaveable { mutableStateOf("") }
+    var otp by rememberSaveable { mutableStateOf("") }
+    var otpRequested by rememberSaveable { mutableStateOf(false) }
+    var otpCooldownSeconds by rememberSaveable { mutableStateOf(0) }
+    var otpExpiresInSeconds by rememberSaveable { mutableStateOf(300) }
+    var otpNotice by rememberSaveable { mutableStateOf<String?>(null) }
+    var isSendingOtp by rememberSaveable { mutableStateOf(false) }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var isLoading by rememberSaveable { mutableStateOf(false) }
     var emailFieldBounds by remember { mutableStateOf<Rect?>(null) }
     var passwordFieldBounds by remember { mutableStateOf<Rect?>(null) }
+    var nameFieldBounds by remember { mutableStateOf<Rect?>(null) }
     var showOfficialServerDialog by rememberSaveable { mutableStateOf(false) }
 
     fun submitAuth() {
         if (email.isBlank() || password.length < 6 || isLoading) return
+        if (isSignUp && (!otpRequested || fullName.isBlank() || otp.length != 6)) return
         isLoading = true
         focusManager.clearFocus(force = true)
         scope.launch {
-            if (isSignUp) AuthRepository.signUpWithEmail(email, password)
-            else AuthRepository.signInWithEmail(email, password)
+            if (isSignUp) {
+                AuthRepository.signUpWithEmail(email, password, fullName, otp)
+                    .getOrNull()
+                    ?.let { profiles -> ProfileRepository.applyAuthenticatedWorkerProfiles(profiles) }
+            } else {
+                AuthRepository.signInWithEmail(email, password)
+            }
             isLoading = false
+        }
+    }
+
+    fun sendOtp() {
+        if (isLoading || isSendingOtp || otpCooldownSeconds > 0) return
+        if (!com.nuvio.app.core.auth.isAllowedRegistrationEmail(email)) {
+            AuthRepository.setError(emailProviderError)
+            return
+        }
+        isSendingOtp = true
+        otpNotice = null
+        focusManager.clearFocus(force = true)
+        scope.launch {
+            val result = AuthRepository.sendRegistrationOtp(email)
+            isSendingOtp = false
+            if (result.isSuccess) {
+                val response = requireNotNull(result.getOrNull())
+                otpRequested = true
+                otp = ""
+                otpCooldownSeconds = 60
+                otpExpiresInSeconds = response.expiresInSeconds
+                otpNotice = response.message.ifBlank { otpSentFallback }
+            }
         }
     }
 
     fun toggleAuthMode() {
         isSignUp = !isSignUp
+        otpRequested = false
+        otp = ""
+        otpCooldownSeconds = 0
+        otpNotice = null
         AuthRepository.clearError()
+    }
+
+    LaunchedEffect(otpCooldownSeconds) {
+        if (otpCooldownSeconds > 0) {
+            kotlinx.coroutines.delay(1_000)
+            otpCooldownSeconds -= 1
+        }
     }
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -210,13 +270,13 @@ fun AuthScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
-            .pointerInput(emailFieldBounds, passwordFieldBounds) {
+            .pointerInput(emailFieldBounds, passwordFieldBounds, nameFieldBounds) {
                 awaitEachGesture {
                     val down = awaitFirstDown(
                         requireUnconsumed = false,
                         pass = PointerEventPass.Initial,
                     )
-                    val tappedTextField = listOfNotNull(emailFieldBounds, passwordFieldBounds)
+                    val tappedTextField = listOfNotNull(emailFieldBounds, passwordFieldBounds, nameFieldBounds)
                         .any { bounds -> bounds.contains(down.position) }
                     if (!tappedTextField) {
                         focusManager.clearFocus(force = true)
@@ -248,6 +308,13 @@ fun AuthScreen(
                         isSignUp = isSignUp,
                         email = email,
                         password = password,
+                        fullName = fullName,
+                        otp = otp,
+                        otpRequested = otpRequested,
+                        otpCooldownSeconds = otpCooldownSeconds,
+                        otpExpiresInSeconds = otpExpiresInSeconds,
+                        otpNotice = otpNotice,
+                        isSendingOtp = isSendingOtp,
                         passwordVisible = passwordVisible,
                         isLoading = isLoading,
                         authError = authError,
@@ -258,40 +325,61 @@ fun AuthScreen(
                         scale = largeScale,
                         onEmailChange = {
                             email = it
+                            otpRequested = false
+                            otp = ""
+                            otpNotice = null
                             AuthRepository.clearError()
                         },
                         onPasswordChange = {
                             password = it
                             AuthRepository.clearError()
                         },
+                        onFullNameChange = { fullName = it },
+                        onOtpChange = { otp = it.filter(Char::isDigit).take(6) },
+                        onSendOtp = ::sendOtp,
                         onPasswordVisibilityToggle = { passwordVisible = !passwordVisible },
                         onSubmit = ::submitAuth,
                         onToggleAuthMode = ::toggleAuthMode,
                         onEmailBoundsChange = { emailFieldBounds = it },
                         onPasswordBoundsChange = { passwordFieldBounds = it },
+                        onNameBoundsChange = { nameFieldBounds = it },
                     )
                 } else {
                     AuthMobileLayout(
                         isSignUp = isSignUp,
                         email = email,
                         password = password,
+                        fullName = fullName,
+                        otp = otp,
+                        otpRequested = otpRequested,
+                        otpCooldownSeconds = otpCooldownSeconds,
+                        otpExpiresInSeconds = otpExpiresInSeconds,
+                        otpNotice = otpNotice,
+                        isSendingOtp = isSendingOtp,
                         passwordVisible = passwordVisible,
                         isLoading = isLoading,
                         authError = authError,
                         statusBarTop = statusBarTop,
                         onEmailChange = {
                             email = it
+                            otpRequested = false
+                            otp = ""
+                            otpNotice = null
                             AuthRepository.clearError()
                         },
                         onPasswordChange = {
                             password = it
                             AuthRepository.clearError()
                         },
+                        onFullNameChange = { fullName = it },
+                        onOtpChange = { otp = it.filter(Char::isDigit).take(6) },
+                        onSendOtp = ::sendOtp,
                         onPasswordVisibilityToggle = { passwordVisible = !passwordVisible },
                         onSubmit = ::submitAuth,
                         onToggleAuthMode = ::toggleAuthMode,
                         onEmailBoundsChange = { emailFieldBounds = it },
                         onPasswordBoundsChange = { passwordFieldBounds = it },
+                        onNameBoundsChange = { nameFieldBounds = it },
                     )
                 }
             }
@@ -329,17 +417,28 @@ private fun AuthMobileLayout(
     isSignUp: Boolean,
     email: String,
     password: String,
+    fullName: String,
+    otp: String,
+    otpRequested: Boolean,
+    otpCooldownSeconds: Int,
+    otpExpiresInSeconds: Int,
+    otpNotice: String?,
+    isSendingOtp: Boolean,
     passwordVisible: Boolean,
     isLoading: Boolean,
     authError: String?,
     statusBarTop: Dp,
     onEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
+    onFullNameChange: (String) -> Unit,
+    onOtpChange: (String) -> Unit,
+    onSendOtp: () -> Unit,
     onPasswordVisibilityToggle: () -> Unit,
     onSubmit: () -> Unit,
     onToggleAuthMode: () -> Unit,
     onEmailBoundsChange: (Rect) -> Unit,
     onPasswordBoundsChange: (Rect) -> Unit,
+    onNameBoundsChange: (Rect) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -385,17 +484,28 @@ private fun AuthMobileLayout(
                 isSignUp = isSignUp,
                 email = email,
                 password = password,
+                fullName = fullName,
+                otp = otp,
+                otpRequested = otpRequested,
+                otpCooldownSeconds = otpCooldownSeconds,
+                otpExpiresInSeconds = otpExpiresInSeconds,
+                otpNotice = otpNotice,
+                isSendingOtp = isSendingOtp,
                 passwordVisible = passwordVisible,
                 isLoading = isLoading,
                 authError = authError,
                 metrics = MobileAuthFormMetrics,
                 onEmailChange = onEmailChange,
                 onPasswordChange = onPasswordChange,
+                onFullNameChange = onFullNameChange,
+                onOtpChange = onOtpChange,
+                onSendOtp = onSendOtp,
                 onPasswordVisibilityToggle = onPasswordVisibilityToggle,
                 onSubmit = onSubmit,
                 onToggleAuthMode = onToggleAuthMode,
                 onEmailBoundsChange = onEmailBoundsChange,
                 onPasswordBoundsChange = onPasswordBoundsChange,
+                onNameBoundsChange = onNameBoundsChange,
             )
         }
     }
@@ -407,6 +517,13 @@ private fun AuthLargeLayout(
     isSignUp: Boolean,
     email: String,
     password: String,
+    fullName: String,
+    otp: String,
+    otpRequested: Boolean,
+    otpCooldownSeconds: Int,
+    otpExpiresInSeconds: Int,
+    otpNotice: String?,
+    isSendingOtp: Boolean,
     passwordVisible: Boolean,
     isLoading: Boolean,
     authError: String?,
@@ -417,11 +534,15 @@ private fun AuthLargeLayout(
     scale: Float,
     onEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
+    onFullNameChange: (String) -> Unit,
+    onOtpChange: (String) -> Unit,
+    onSendOtp: () -> Unit,
     onPasswordVisibilityToggle: () -> Unit,
     onSubmit: () -> Unit,
     onToggleAuthMode: () -> Unit,
     onEmailBoundsChange: (Rect) -> Unit,
     onPasswordBoundsChange: (Rect) -> Unit,
+    onNameBoundsChange: (Rect) -> Unit,
 ) {
     Row(
         modifier = modifier,
@@ -503,6 +624,13 @@ private fun AuthLargeLayout(
                     isSignUp = isSignUp,
                     email = email,
                     password = password,
+                    fullName = fullName,
+                    otp = otp,
+                    otpRequested = otpRequested,
+                    otpCooldownSeconds = otpCooldownSeconds,
+                    otpExpiresInSeconds = otpExpiresInSeconds,
+                    otpNotice = otpNotice,
+                    isSendingOtp = isSendingOtp,
                     passwordVisible = passwordVisible,
                     isLoading = isLoading,
                     authError = authError,
@@ -510,11 +638,15 @@ private fun AuthLargeLayout(
                     scale = scale,
                     onEmailChange = onEmailChange,
                     onPasswordChange = onPasswordChange,
+                    onFullNameChange = onFullNameChange,
+                    onOtpChange = onOtpChange,
+                    onSendOtp = onSendOtp,
                     onPasswordVisibilityToggle = onPasswordVisibilityToggle,
                     onSubmit = onSubmit,
                     onToggleAuthMode = onToggleAuthMode,
                     onEmailBoundsChange = onEmailBoundsChange,
                     onPasswordBoundsChange = onPasswordBoundsChange,
+                    onNameBoundsChange = onNameBoundsChange,
                 )
             }
         }
@@ -586,6 +718,13 @@ private fun AuthForm(
     isSignUp: Boolean,
     email: String,
     password: String,
+    fullName: String,
+    otp: String,
+    otpRequested: Boolean,
+    otpCooldownSeconds: Int,
+    otpExpiresInSeconds: Int,
+    otpNotice: String?,
+    isSendingOtp: Boolean,
     passwordVisible: Boolean,
     isLoading: Boolean,
     authError: String?,
@@ -593,16 +732,39 @@ private fun AuthForm(
     scale: Float = 1f,
     onEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
+    onFullNameChange: (String) -> Unit,
+    onOtpChange: (String) -> Unit,
+    onSendOtp: () -> Unit,
     onPasswordVisibilityToggle: () -> Unit,
     onSubmit: () -> Unit,
     onToggleAuthMode: () -> Unit,
     onEmailBoundsChange: (Rect) -> Unit,
     onPasswordBoundsChange: (Rect) -> Unit,
+    onNameBoundsChange: (Rect) -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
     Column(
         modifier = Modifier.fillMaxWidth(),
     ) {
+        if (isSignUp) {
+            AuthTextField(
+                value = fullName,
+                onValueChange = onFullNameChange,
+                placeholder = stringResource(Res.string.compose_auth_full_name),
+                icon = Icons.Rounded.Person,
+                metrics = metrics,
+                scale = scale,
+                modifier = Modifier.onGloballyPositioned { coordinates ->
+                    onNameBoundsChange(coordinates.boundsInRoot())
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Next,
+                ),
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+
         AuthTextField(
             value = email,
             onValueChange = onEmailChange,
@@ -639,9 +801,68 @@ private fun AuthForm(
                 imeAction = ImeAction.Done,
             ),
             keyboardActions = KeyboardActions(
-                onDone = { onSubmit() },
+                onDone = {
+                    if (isSignUp && !otpRequested) onSendOtp() else onSubmit()
+                },
             ),
         )
+
+        if (isSignUp && otpRequested) {
+            Spacer(modifier = Modifier.height(22.dp * scale))
+            Text(
+                text = stringResource(Res.string.compose_auth_otp_code),
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = AuthTextSecondary,
+                    fontSize = (14f * scale).sp,
+                ),
+            )
+            Spacer(modifier = Modifier.height(8.dp * scale))
+            UnderlinedOtpInput(
+                value = otp,
+                onValueChange = onOtpChange,
+                scale = scale,
+            )
+            Spacer(modifier = Modifier.height(10.dp * scale))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(Res.string.compose_auth_otp_expires, otpExpiresInSeconds / 60),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = AuthTextSecondary,
+                        fontSize = (12f * scale).sp,
+                    ),
+                )
+                Text(
+                    text = if (otpCooldownSeconds > 0) {
+                        stringResource(Res.string.compose_auth_send_otp_cooldown, otpCooldownSeconds)
+                    } else {
+                        stringResource(Res.string.compose_auth_otp_resend)
+                    },
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = otpCooldownSeconds == 0 && !isSendingOtp, onClick = onSendOtp)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = if (otpCooldownSeconds == 0) AuthTextPrimary else AuthTextMuted,
+                        fontSize = (12f * scale).sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                )
+            }
+            otpNotice?.let { notice ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = notice,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = AuthTextSecondary,
+                        fontSize = (12f * scale).sp,
+                    ),
+                )
+            }
+        }
 
         authError?.let { errorText ->
             Spacer(modifier = Modifier.height(12.dp))
@@ -666,13 +887,23 @@ private fun AuthForm(
         Spacer(modifier = Modifier.height(metrics.primaryTop))
 
         AuthPrimaryButton(
-            text = if (isSignUp) stringResource(Res.string.compose_auth_create_account)
-            else stringResource(Res.string.compose_auth_sign_in),
-            isLoading = isLoading,
-            enabled = !isLoading,
+            text = when {
+                isSignUp && !otpRequested -> stringResource(Res.string.compose_auth_send_otp)
+                isSignUp -> stringResource(Res.string.compose_auth_create_account)
+                else -> stringResource(Res.string.compose_auth_sign_in)
+            },
+            isLoading = isLoading || isSendingOtp,
+            enabled = !isLoading && !isSendingOtp && (
+                if (!isSignUp) email.isNotBlank() && password.length >= 6
+                else if (otpRequested) {
+                    email.isNotBlank() && password.length >= 6 && fullName.isNotBlank() && otp.length == 6
+                } else {
+                    email.isNotBlank() && password.length >= 6 && otpCooldownSeconds == 0
+                }
+            ),
             height = metrics.primaryHeight,
             scale = scale,
-            onClick = onSubmit,
+            onClick = if (isSignUp && !otpRequested) onSendOtp else onSubmit,
         )
 
         Spacer(modifier = Modifier.height(metrics.toggleTop))
@@ -714,6 +945,78 @@ private fun AuthTermsAcknowledgement(
                 lineHeight = (18f * scale).sp,
                 fontWeight = FontWeight.SemiBold,
             ),
+        )
+    }
+}
+
+@Composable
+private fun UnderlinedOtpInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    scale: Float,
+) {
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = { onValueChange(it.filter(Char::isDigit).take(6)) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp * scale),
+            singleLine = true,
+            textStyle = MaterialTheme.typography.headlineSmall.copy(
+                color = Color.Transparent,
+                textAlign = TextAlign.Center,
+                letterSpacing = 18.sp,
+            ),
+            cursorBrush = SolidColor(Color.Transparent),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            decorationBox = { innerTextField ->
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    innerTextField()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        repeat(6) { index ->
+                            Column(
+                                modifier = Modifier
+                                    .width(38.dp * scale)
+                                    .padding(horizontal = 3.dp * scale),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = value.getOrNull(index)?.toString() ?: "",
+                                    style = MaterialTheme.typography.headlineSmall.copy(
+                                        color = AuthTextPrimary,
+                                        fontSize = (22f * scale).sp,
+                                        textAlign = TextAlign.Center,
+                                    ),
+                                )
+                                Spacer(modifier = Modifier.height(8.dp * scale))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(1.dp)
+                                        .background(
+                                            if (index < value.length) AuthTextPrimary
+                                            else AuthFieldBorder,
+                                        ),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
         )
     }
 }

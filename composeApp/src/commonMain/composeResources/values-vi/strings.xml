@@ -351,6 +351,8 @@
     <string name="compose_auth_create_account">Tạo tài khoản</string>
     <string name="compose_auth_dont_have_account">Chưa có tài khoản? </string>
     <string name="compose_auth_email">Email</string>
+    <string name="compose_auth_email_provider_not_allowed">Vui lòng dùng nhà cung cấp email phổ biến như Gmail, Outlook, Yahoo hoặc iCloud.</string>
+    <string name="compose_auth_full_name">Họ tên</string>
     <string name="compose_auth_link_cancel">Huỷ</string>
     <string name="compose_auth_link_code_expired">Mã này đã hết hạn.</string>
     <string name="compose_auth_link_creating_code">Đang tạo mã…</string>
@@ -363,6 +365,12 @@
     <string name="compose_auth_link_waiting">Đang chờ phê duyệt…</string>
     <string name="compose_auth_or_separator"> hoặc </string>
     <string name="compose_auth_password">Mật khẩu</string>
+    <string name="compose_auth_otp_code">Mã xác thực email gồm 6 số</string>
+    <string name="compose_auth_otp_expires">Mã hết hạn sau %1$d phút.</string>
+    <string name="compose_auth_otp_resend">Gửi lại OTP</string>
+    <string name="compose_auth_otp_sent">Đã gửi mã xác thực. Mã có hiệu lực trong 5 phút.</string>
+    <string name="compose_auth_send_otp">Gửi OTP</string>
+    <string name="compose_auth_send_otp_cooldown">Gửi lại sau %1$d giây</string>
     <string name="compose_auth_sign_in_subtitle">Đăng nhập để truy cập thư viện và tiến trình xem của bạn</string>
     <string name="compose_auth_sign_in">Đăng nhập</string>
     <string name="compose_auth_sign_up_subtitle">Đăng ký để đồng bộ dữ liệu trên các thiết bị của bạn</string>

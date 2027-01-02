@@ -24,8 +24,41 @@ internal object WorkerAuthClient {
     suspend fun login(email: String, password: String): WorkerAuthResult =
         postCredentials("/login", email, password)
 
-    suspend fun register(email: String, password: String): WorkerAuthResult =
-        postCredentials("/register", email, password)
+    suspend fun register(
+        email: String,
+        password: String,
+        fullName: String,
+        otp: String,
+    ): WorkerAuthResult {
+        val response = client.post("$baseUrl/register") {
+            contentType(ContentType.Application.Json)
+            accept(ContentType.Application.Json)
+            setBody(
+                json.encodeToString(
+                    WorkerRegisterRequest(
+                        email = email.trim(),
+                        password = password,
+                        fullName = fullName.trim(),
+                        otp = otp,
+                    ),
+                ),
+            )
+        }
+        return decode(response.status, response.bodyAsText())
+    }
+
+    suspend fun sendRegistrationOtp(email: String): WorkerOtpResult {
+        val response = client.post("$baseUrl/auth/send-otp") {
+            contentType(ContentType.Application.Json)
+            accept(ContentType.Application.Json)
+            setBody(json.encodeToString(WorkerOtpRequest(email.trim())))
+        }
+        val payload = decodeResponse(response.status, response.bodyAsText())
+        return WorkerOtpResult(
+            message = payload.message.orEmpty(),
+            expiresInSeconds = payload.expiresInSeconds ?: 300,
+        )
+    }
 
     suspend fun me(token: String): WorkerAuthResult {
         val response = client.get("$baseUrl/me") {
@@ -242,7 +275,7 @@ internal object WorkerAuthClient {
         val response = decodeResponse(status, body)
         val token = response.token?.takeIf { it.isNotBlank() }
         val user = response.user ?: throw WorkerAuthException(status.value, "Worker không trả về thông tin tài khoản.")
-        return WorkerAuthResult(token = token, user = user)
+        return WorkerAuthResult(token = token, user = user, profiles = response.profiles)
     }
 
     private fun decodeResponse(status: HttpStatusCode, body: String): WorkerResponse {
@@ -277,6 +310,19 @@ private data class Credentials(
 )
 
 @Serializable
+private data class WorkerRegisterRequest(
+    val email: String,
+    val password: String,
+    @SerialName("full_name") val fullName: String,
+    val otp: String,
+)
+
+@Serializable
+private data class WorkerOtpRequest(
+    val email: String,
+)
+
+@Serializable
 private data class WorkerRedeemRequest(
     val code: String,
 )
@@ -286,6 +332,7 @@ private data class WorkerResponse(
     val status: String? = null,
     val message: String? = null,
     val error: String? = null,
+    @SerialName("expires_in_seconds") val expiresInSeconds: Int? = null,
     val token: String? = null,
     val user: WorkerUser? = null,
     val profiles: List<WorkerProfile>? = null,
@@ -382,6 +429,7 @@ internal data class WorkerUser(
 internal data class WorkerAuthResult(
     val token: String?,
     val user: WorkerUser,
+    val profiles: List<WorkerProfile>?,
 )
 
 internal data class WorkerRedeemResult(
@@ -389,6 +437,11 @@ internal data class WorkerRedeemResult(
     val user: WorkerUser,
     val profiles: List<WorkerProfile>,
     val message: String,
+)
+
+internal data class WorkerOtpResult(
+    val message: String,
+    val expiresInSeconds: Int,
 )
 
 @Serializable

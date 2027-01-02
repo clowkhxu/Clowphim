@@ -27,6 +27,31 @@ import org.jetbrains.compose.resources.getString
 
 private const val KEY_HAD_ACCOUNT_SESSION = "had_account_session"
 private const val KEY_SIGNED_OUT_NOTICE = "signed_out_notice"
+private val AllowedRegistrationEmailDomains = setOf(
+    "gmail.com",
+    "googlemail.com",
+    "outlook.com",
+    "hotmail.com",
+    "live.com",
+    "yahoo.com",
+    "icloud.com",
+    "me.com",
+    "mac.com",
+    "proton.me",
+    "protonmail.com",
+    "aol.com",
+    "gmx.com",
+    "zoho.com",
+    "yandex.com",
+)
+
+internal fun isAllowedRegistrationEmail(email: String): Boolean {
+    val normalized = email.trim().lowercase()
+    if (normalized.count { it == '@' } != 1) return false
+    val localPart = normalized.substringBefore('@')
+    val domain = normalized.substringAfter('@')
+    return localPart.isNotBlank() && domain in AllowedRegistrationEmailDomains
+}
 
 object AuthRepository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -154,15 +179,43 @@ object AuthRepository {
         )
     }
 
-    suspend fun signUpWithEmail(email: String, password: String): Result<Unit> =
-        authenticateWithWorker("Email sign-up", getString(Res.string.auth_sign_up_failed)) {
-            WorkerAuthClient.register(email, password)
+    suspend fun signUpWithEmail(
+        email: String,
+        password: String,
+        fullName: String,
+        otp: String,
+    ): Result<List<WorkerProfile>?> {
+        if (!isAllowedRegistrationEmail(email)) {
+            val error = WorkerAuthException(400, getString(Res.string.compose_auth_email_provider_not_allowed))
+            _error.value = error.message
+            return Result.failure(error)
         }
+        return authenticateWithWorker("Email sign-up", getString(Res.string.auth_sign_up_failed)) {
+            WorkerAuthClient.register(email, password, fullName, otp)
+        }.map { it.profiles }
+    }
+
+    suspend fun sendRegistrationOtp(email: String): Result<WorkerOtpResult> {
+        if (!isAllowedRegistrationEmail(email)) {
+            val error = WorkerAuthException(400, getString(Res.string.compose_auth_email_provider_not_allowed))
+            _error.value = error.message
+            return Result.failure(error)
+        }
+        _error.value = null
+        return try {
+            Result.success(WorkerAuthClient.sendRegistrationOtp(email))
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            _error.value = error.message?.takeIf { it.isNotBlank() }
+            Result.failure(error)
+        }
+    }
 
     suspend fun signInWithEmail(email: String, password: String): Result<Unit> =
         authenticateWithWorker("Email sign-in", getString(Res.string.auth_sign_in_failed)) {
             WorkerAuthClient.login(email, password)
-        }
+        }.map { Unit }
 
     internal suspend fun redeemWorkerCode(code: String): WorkerRedeemResult {
         val authState = state.value as? AuthState.Authenticated
@@ -187,7 +240,7 @@ object AuthRepository {
         operation: String,
         fallbackError: String,
         authenticate: suspend () -> WorkerAuthResult,
-    ): Result<Unit> {
+    ): Result<WorkerAuthResult> {
         _error.value = null
         return try {
             val result = authenticate()
@@ -202,7 +255,7 @@ object AuthRepository {
             AuthStorage.saveWorkerSession(workerSessionJson.encodeToString(session))
             workerSession = session
             publishWorkerSession(session)
-            Result.success(Unit)
+            Result.success(result)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -413,5 +466,9 @@ object AuthRepository {
 
     fun clearError() {
         _error.value = null
+    }
+
+    fun setError(message: String) {
+        _error.value = message
     }
 }

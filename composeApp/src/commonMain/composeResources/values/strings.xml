@@ -358,6 +358,8 @@
     <string name="compose_auth_create_account">Create Account</string>
     <string name="compose_auth_dont_have_account">Don't have an account? </string>
     <string name="compose_auth_email">Email</string>
+    <string name="compose_auth_email_provider_not_allowed">Use a common email provider such as Gmail, Outlook, Yahoo, or iCloud.</string>
+    <string name="compose_auth_full_name">Full name</string>
     <string name="compose_auth_link_cancel">Cancel</string>
     <string name="compose_auth_link_code_expired">This code expired.</string>
     <string name="compose_auth_link_creating_code">Creating code…</string>
@@ -370,6 +372,12 @@
     <string name="compose_auth_link_waiting">Waiting for approval…</string>
     <string name="compose_auth_or_separator">  or  </string>
     <string name="compose_auth_password">Password</string>
+    <string name="compose_auth_otp_code">6-digit email code</string>
+    <string name="compose_auth_otp_expires">Code expires in %1$d minutes.</string>
+    <string name="compose_auth_otp_resend">Send OTP again</string>
+    <string name="compose_auth_otp_sent">Verification code sent. It is valid for 5 minutes.</string>
+    <string name="compose_auth_send_otp">Send OTP</string>
+    <string name="compose_auth_send_otp_cooldown">Resend in %1$d s</string>
     <string name="compose_auth_sign_in_subtitle">Sign in to access your library and progress</string>
     <string name="compose_auth_sign_in">Sign In</string>
     <string name="compose_auth_sign_up_subtitle">Sign up to sync your data across devices</string>
