@@ -61,6 +61,7 @@ private const val WATCH_PROGRESS_DELTA_PAGE_SIZE = 900
 private const val WATCH_PROGRESS_DELTA_OPERATION_UPSERT = "upsert"
 private const val WATCH_PROGRESS_DELTA_OPERATION_DELETE = "delete"
 private const val WATCH_PROGRESS_REMOTE_WRITE_DEDUP_WINDOW_MS = 5_000L
+private const val WORKER_HISTORY_CACHE_TTL_MS = 60_000L
 
 private data class RemoteMetadataResolutionResult(
     val key: WatchProgressMetadataKey,
@@ -279,6 +280,8 @@ object WatchProgressRepository {
     private val payloadPreload = ProfilePreload<StoredWatchProgressPayload>()
     private val providerMetadataOverlay = ProviderProgressMetadataOverlay()
     private val nuvioPullMutex = Mutex()
+    private val workerHistoryLoadMutex = Mutex()
+    private val lastWorkerHistoryPullEpochMsByProfile = mutableMapOf<Int, Pair<String, Long>>()
     private var lastSuccessfulPushEpochMs = 0L
     private var deltaCursorEventId = 0L
     private var deltaInitialized = false
@@ -437,6 +440,37 @@ object WatchProgressRepository {
             sourceChanged = false,
             force = false,
         )
+    }
+
+    suspend fun ensureWorkerHistoryLoaded(profileId: Int) {
+        val authState = AuthRepository.state.value as? AuthState.Authenticated ?: return
+        if (!authState.isWorkerAccount || AuthRepository.currentWorkerToken() == null) return
+        TrackingProviderRegistry.ensureLoaded()
+        TrackingSettingsRepository.ensureLoaded()
+        val source = effectiveWatchProgressSource(
+            requestedSource = TrackingSettingsRepository.uiState.value.watchProgressSource,
+            isProviderAuthenticated = TrackingProviderRegistry::isAuthenticated,
+        )
+        if (source != WatchProgressSource.NUVIO_SYNC) return
+
+        workerHistoryLoadMutex.withLock {
+            val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+            val lastPull = lastWorkerHistoryPullEpochMsByProfile[profileId]
+            if (
+                lastPull?.first == authState.userId &&
+                now - lastPull.second in 0 until WORKER_HISTORY_CACHE_TTL_MS
+            ) {
+                return
+            }
+
+            val loaded = refreshForSource(
+                profileId = profileId,
+                source = source,
+                sourceChanged = false,
+                force = false,
+            )
+            if (loaded) lastWorkerHistoryPullEpochMsByProfile[profileId] = authState.userId to now
+        }
     }
 
     suspend fun forceSnapshotRefreshFromServer(profileId: Int) {

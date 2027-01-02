@@ -164,7 +164,9 @@ fun HomeScreen(
             WatchProgressRepository.ensureLoaded()
         }
         val authState = AuthRepository.state.value
-        if (authState !is AuthState.Authenticated || authState.isAnonymous) {
+        if (authState is AuthState.Authenticated && authState.isWorkerAccount) {
+            WatchProgressRepository.ensureWorkerHistoryLoaded(ProfileRepository.activeProfileId)
+        } else if (authState !is AuthState.Authenticated || authState.isAnonymous) {
             WatchProgressSourceCoordinator.ensureStarted()
         }
     }

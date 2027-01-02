@@ -19,6 +19,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.alexzhirkevich.compottie.LottieCompositionSpec
 import io.github.alexzhirkevich.compottie.rememberLottieComposition
+import com.nuvio.app.features.settings.AppBrandWordmark
 import com.nuvio.app.features.settings.AppIconOption
 import kotlinx.coroutines.flow.first
 import nuvio.composeapp.generated.resources.Res
@@ -63,9 +64,13 @@ internal fun LaunchAnimation(onFinished: () -> Unit) {
         currentOnFinished()
     }
 
-    Image(
-        painter = painterResource(Res.drawable.launch_symbol),
-        contentDescription = stringResource(Res.string.app_brand_name),
-        modifier = Modifier.size(if (isIos) 112.dp else 220.dp),
-    )
+    if (isIos) {
+        AppBrandWordmark(height = 49.dp)
+    } else {
+        Image(
+            painter = painterResource(Res.drawable.launch_symbol),
+            contentDescription = stringResource(Res.string.app_brand_name),
+            modifier = Modifier.size(220.dp),
+        )
+    }
 }

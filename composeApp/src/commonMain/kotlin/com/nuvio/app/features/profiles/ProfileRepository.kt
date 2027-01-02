@@ -76,11 +76,13 @@ private data class StoredProfilePayload(
 )
 
 object ProfileRepository {
+    private const val REMOTE_PROFILES_CACHE_TTL_MS = 60_000L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val log = Logger.withTag("ProfileRepository")
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val profileSwitchMutex = Mutex()
     private val profileCreationMutex = Mutex()
+    private val remoteProfilesMutex = Mutex()
     private fun localizedString(resource: StringResource): String = runBlocking { getString(resource) }
 
     private val _state = MutableStateFlow(ProfileState())
@@ -88,6 +90,8 @@ object ProfileRepository {
 
     private var activeProfileIndex: Int = 1
     private var loadedCacheForUserId: String? = null
+    private var lastRemoteProfilesUserId: String? = null
+    private var lastRemoteProfilesPullEpochMs = 0L
 
     val activeProfileId: Int get() = activeProfileIndex
 
@@ -128,6 +132,8 @@ object ProfileRepository {
 
     fun clearInMemory() {
         loadedCacheForUserId = null
+        lastRemoteProfilesUserId = null
+        lastRemoteProfilesPullEpochMs = 0L
         activeProfileIndex = 1
         _state.value = ProfileState()
     }
@@ -168,6 +174,25 @@ object ProfileRepository {
                 _state.value = _state.value.copy(isLoaded = true)
             }
             null
+        }
+    }
+
+    suspend fun ensureRemoteProfilesLoaded() {
+        val authState = AuthRepository.state.value as? AuthState.Authenticated ?: return
+        if (authState.isAnonymous) return
+
+        remoteProfilesMutex.withLock {
+            val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+            if (
+                lastRemoteProfilesUserId == authState.userId &&
+                now - lastRemoteProfilesPullEpochMs in 0 until REMOTE_PROFILES_CACHE_TTL_MS
+            ) {
+                return
+            }
+            if (pullProfiles() != null) {
+                lastRemoteProfilesUserId = authState.userId
+                lastRemoteProfilesPullEpochMs = now
+            }
         }
     }
 

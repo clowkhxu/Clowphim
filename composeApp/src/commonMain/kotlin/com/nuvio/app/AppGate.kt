@@ -454,12 +454,6 @@ internal fun AppGate(
         }
     }
 
-    LaunchedEffect((authState as? AuthState.Authenticated)?.userId) {
-        val authenticatedState = authState as? AuthState.Authenticated ?: return@LaunchedEffect
-        ProfileRepository.ensureLoaded(authenticatedState.userId)
-        ProfileRepository.pullProfiles()
-    }
-
     LaunchedEffect(
         gateScreen,
         autoSkipProfileSelection,

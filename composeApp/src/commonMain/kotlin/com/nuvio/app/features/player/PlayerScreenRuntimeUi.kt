@@ -1015,7 +1015,6 @@ internal fun releaseRetainedPlayerBeforeNavigation(
 }
 
 internal fun PlayerScreenRuntime.requestBack() {
-    flushWatchProgress()
     val exitingController = playerLifecycleController
     args.onBack { afterRelease, releaseFailed ->
         val releaseAttemptId = playerReleaseSurfaceRetention.begin()

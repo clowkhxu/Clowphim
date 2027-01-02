@@ -56,6 +56,7 @@ import org.jetbrains.compose.resources.getString
 
 object LibraryRepository {
     private const val pushDebounceMs = 500L
+    private const val WORKER_BOOKMARKS_CACHE_TTL_MS = 60_000L
 
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val log = Logger.withTag("LibraryRepository")
@@ -68,8 +69,12 @@ object LibraryRepository {
     internal val localSnapshots: StateFlow<LibraryLocalSnapshot> = _localSnapshots.asStateFlow()
     private val loadLock = SynchronizedObject()
     private val nuvioSyncMutex = Mutex()
+    private val workerBookmarksLoadMutex = Mutex()
     private val persistenceLock = SynchronizedObject()
     private val lastPersistedRevisionByProfile = mutableMapOf<Int, Long>()
+    private var lastWorkerBookmarksUserId: String? = null
+    private var lastWorkerBookmarksProfileId: Int? = null
+    private var lastWorkerBookmarksPullEpochMs = 0L
     internal var syncAdapter: LibrarySyncAdapter = SupabaseLibrarySyncAdapter
 
     init {
@@ -147,6 +152,9 @@ object LibraryRepository {
     fun clearLocalState() {
         val transition = synchronized(loadLock) { localState.reset() }
         transition.detachedPushJob?.cancel()
+        lastWorkerBookmarksUserId = null
+        lastWorkerBookmarksProfileId = null
+        lastWorkerBookmarksPullEpochMs = 0L
         TrackingProviderRegistry.libraryProviders().forEach(TrackingLibraryProvider::clearLocalState)
         _uiState.value = LibraryUiState()
         _localSnapshots.value = localState.snapshot()
@@ -255,6 +263,34 @@ object LibraryRepository {
                 throw error
             } catch (error: Throwable) {
                 log.e(error) { "Failed to pull library from server" }
+            }
+        }
+    }
+
+    suspend fun ensureWorkerBookmarksLoaded(profileId: Int) {
+        val authState = AuthRepository.state.value as? AuthState.Authenticated ?: return
+        if (
+            !authState.isWorkerAccount ||
+            AuthRepository.currentWorkerToken() == null ||
+            activeLibraryProvider() != null
+        ) {
+            return
+        }
+
+        workerBookmarksLoadMutex.withLock {
+            val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+            if (
+                lastWorkerBookmarksUserId == authState.userId &&
+                lastWorkerBookmarksProfileId == profileId &&
+                now - lastWorkerBookmarksPullEpochMs in 0 until WORKER_BOOKMARKS_CACHE_TTL_MS
+            ) {
+                return
+            }
+            pullFromServer(profileId)
+            if (!localState.snapshot().needsSnapshot) {
+                lastWorkerBookmarksUserId = authState.userId
+                lastWorkerBookmarksProfileId = profileId
+                lastWorkerBookmarksPullEpochMs = now
             }
         }
     }

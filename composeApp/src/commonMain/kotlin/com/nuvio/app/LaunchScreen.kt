@@ -91,7 +91,7 @@ private fun LoadingContent(playIntro: Boolean, onIntroFinished: () -> Unit) {
     val wordmarkHeight = 49.dp
     val indicatorSize = NuvioTokens.Space.s40
     val indicatorState = remember { MutableTransitionState(false) }
-    val launchArtworkHeight = if (initialLaunch && isIos) 112.dp else wordmarkHeight
+    val launchArtworkHeight = wordmarkHeight
     indicatorState.targetState = !playIntro || isIos
     Box(
         modifier = Modifier.fillMaxSize().then(

@@ -91,6 +91,10 @@ fun ProfileSelectionScreen(
     var isEditMode by remember { mutableStateOf(false) }
     var hoveredProfileIndex by remember { mutableStateOf<Int?>(null) }
 
+    LaunchedEffect(interactionEnabled) {
+        if (interactionEnabled) ProfileRepository.ensureRemoteProfilesLoaded()
+    }
+
     LaunchedEffect(startupUnlockProfileIndex) {
         if (startupUnlockProfileIndex != null && interactionEnabled && !isEditMode) {
             pinDialogProfile = profileState.profiles.find { it.profileIndex == startupUnlockProfileIndex && it.pinEnabled }

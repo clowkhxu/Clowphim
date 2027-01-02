@@ -72,8 +72,6 @@
 	<dict>
 		<key>UIColorName</key>
 		<string>LaunchBackground</string>
-		<key>UIImageName</key>
-		<string>LaunchSymbol</string>
 		<key>UIImageRespectsSafeAreaInsets</key>
 		<false/>
 	</dict>

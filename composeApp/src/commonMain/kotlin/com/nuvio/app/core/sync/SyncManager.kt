@@ -286,12 +286,18 @@ object SyncManager {
         pullPlugins = { profileId -> PluginRepository.pullFromServer(profileId) },
         pullProfileSettings = { profileId -> ProfileSettingsSync.pull(profileId) },
         syncProviderCredentials = { profileId -> ProviderCredentialSync.syncFromRemote(profileId) },
-        pullLibrary = { profileId -> LibraryRepository.pullFromServer(profileId) },
+        pullLibrary = { profileId ->
+            if (!shouldDeferWorkerBookmarks()) {
+                LibraryRepository.pullFromServer(profileId)
+            }
+        },
         refreshActiveWatchSource = { profileId ->
-            val result = WatchProgressSourceCoordinator.refreshActiveSource(profileId = profileId, force = true)
-            check(result.succeeded) {
-                "Active watch source refresh was incomplete: " +
-                    "progress=${result.progressRefreshed} watched=${result.watchedHistoryRefreshed}"
+            if (!shouldDeferWorkerHistory()) {
+                val result = WatchProgressSourceCoordinator.refreshActiveSource(profileId = profileId, force = true)
+                check(result.succeeded) {
+                    "Active watch source refresh was incomplete: " +
+                        "progress=${result.progressRefreshed} watched=${result.watchedHistoryRefreshed}"
+                }
             }
         },
         pullCollections = { profileId -> CollectionSyncService.pullFromServer(profileId) },
@@ -299,12 +305,18 @@ object SyncManager {
         syncMediaServers = { profileId -> MediaServerSync.syncFromRemote(profileId) },
     )
     private val profileActivitySyncOperations = ProfileActivitySyncOperations(
-        pullLibrary = { profileId -> LibraryRepository.pullFromServer(profileId) },
+        pullLibrary = { profileId ->
+            if (!shouldDeferWorkerBookmarks()) {
+                LibraryRepository.pullFromServer(profileId)
+            }
+        },
         pullWatchActivity = { profileId ->
-            val result = WatchProgressSourceCoordinator.refreshActiveSource(profileId = profileId, force = false)
-            check(result.succeeded) {
-                "Active watch source refresh was incomplete: " +
-                    "progress=${result.progressRefreshed} watched=${result.watchedHistoryRefreshed}"
+            if (!shouldDeferWorkerHistory()) {
+                val result = WatchProgressSourceCoordinator.refreshActiveSource(profileId = profileId, force = false)
+                check(result.succeeded) {
+                    "Active watch source refresh was incomplete: " +
+                        "progress=${result.progressRefreshed} watched=${result.watchedHistoryRefreshed}"
+                }
             }
         },
     )
@@ -341,6 +353,7 @@ object SyncManager {
     fun requestForegroundPull(profileId: Int, force: Boolean = false) {
         val authState = AuthRepository.state.value
         if (authState !is AuthState.Authenticated || authState.isAnonymous) return
+        if (shouldDeferWorkerBookmarks() && shouldDeferWorkerHistory()) return
 
         if (!force && hasRecentActivityPull(profileId)) {
             return
@@ -518,6 +531,10 @@ object SyncManager {
             stopPeriodicNuvioSyncPull()
             return
         }
+        if (shouldDeferWorkerBookmarks() && shouldDeferWorkerHistory()) {
+            stopPeriodicNuvioSyncPull()
+            return
+        }
         if (periodicNuvioSyncPullJob?.isActive == true && periodicNuvioSyncProfileId == profileId) return
 
         stopPeriodicNuvioSyncPull()
@@ -565,6 +582,26 @@ object SyncManager {
         periodicNuvioSyncPullJob?.cancel()
         periodicNuvioSyncPullJob = null
         periodicNuvioSyncProfileId = null
+    }
+
+    private fun shouldDeferWorkerBookmarks(): Boolean {
+        if (AuthRepository.currentWorkerToken() == null) return false
+        TrackingProviderRegistry.ensureLoaded()
+        TrackingSettingsRepository.ensureLoaded()
+        return effectiveLibrarySourceMode(
+            requestedSource = TrackingSettingsRepository.uiState.value.librarySourceMode,
+            isProviderAuthenticated = TrackingProviderRegistry::isAuthenticated,
+        ) == LibrarySourceMode.LOCAL
+    }
+
+    private fun shouldDeferWorkerHistory(): Boolean {
+        if (AuthRepository.currentWorkerToken() == null) return false
+        TrackingProviderRegistry.ensureLoaded()
+        TrackingSettingsRepository.ensureLoaded()
+        return effectiveWatchProgressSource(
+            requestedSource = TrackingSettingsRepository.uiState.value.watchProgressSource,
+            isProviderAuthenticated = TrackingProviderRegistry::isAuthenticated,
+        ) == WatchProgressSource.NUVIO_SYNC
     }
 
 }

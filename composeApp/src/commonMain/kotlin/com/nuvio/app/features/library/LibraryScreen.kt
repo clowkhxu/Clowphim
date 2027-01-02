@@ -182,7 +182,13 @@ fun LibraryScreen(
     val listState = rememberLazyListState()
 
     ScreenActivityEffect(listState) { screenActive ->
-        if (!screenActive) listState.stopScroll()
+        if (!screenActive) {
+            listState.stopScroll()
+        } else {
+            coroutineScope.launch {
+                LibraryRepository.ensureWorkerBookmarksLoaded(ProfileRepository.activeProfileId)
+            }
+        }
     }
     val isRemoteSource = uiState.sourceMode != LibrarySourceMode.LOCAL
     val effectiveSortOption = effectiveLibrarySortOption(

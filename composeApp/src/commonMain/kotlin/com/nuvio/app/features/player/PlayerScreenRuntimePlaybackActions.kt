@@ -688,6 +688,7 @@ internal fun PlayerScreenRuntime.scheduleProgressSyncAfterSeek() {
         WatchProgressRepository.upsertPlaybackProgress(
             session = playbackSession,
             snapshot = playbackSnapshot,
+            syncRemote = false,
             contentEndPercent = currentContentEndPercent(),
         )
         resendAddonPlayerStateAfterSeek()
