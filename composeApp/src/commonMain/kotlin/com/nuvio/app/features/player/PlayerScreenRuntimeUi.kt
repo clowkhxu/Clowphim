@@ -481,7 +481,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         showVideoSettings = isIos,
         showSources = activeVideoId != null,
         showEpisodes = isSeries,
-        showExternalPlayer = if (isDesktop) canOpenExternalPlayer() else args.onOpenInExternalPlayer != null,
+        showExternalPlayer = if (isDesktop) canOpenExternalPlayer() else !isIos && args.onOpenInExternalPlayer != null,
         durationMs = playbackSnapshot.durationMs,
         positionMs = displayedPositionMs,
         bufferedPositionMs = playbackSnapshot.bufferedPositionMs.coerceAtLeast(0L),
@@ -910,6 +910,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             chapters = chapters,
             onChaptersClick = if (chapters.isNotEmpty()) { { openChaptersPanel() } } else null,
             onOpenInExternalPlayer = args.onOpenInExternalPlayer
+                ?.takeUnless { isIos }
                 // External players cannot be handed ClearKey keys.
                 ?.takeUnless { ServerStreams.isServerSourceId(activeProviderAddonId) || activeStream?.behaviorHints?.clearKeys != null }
                 ?.let { openExternal ->

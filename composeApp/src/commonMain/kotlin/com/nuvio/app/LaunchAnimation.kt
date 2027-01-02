@@ -66,6 +66,6 @@ internal fun LaunchAnimation(onFinished: () -> Unit) {
     Image(
         painter = painterResource(Res.drawable.launch_symbol),
         contentDescription = stringResource(Res.string.app_brand_name),
-        modifier = Modifier.size(220.dp),
+        modifier = Modifier.size(if (isIos) 112.dp else 220.dp),
     )
 }

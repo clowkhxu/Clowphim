@@ -1,8 +1,9 @@
 {
   "images" : [
     {
-      "filename" : "LaunchSymbol.svg",
-      "idiom" : "universal"
+      "filename" : "LaunchSymbol.png",
+      "idiom" : "universal",
+      "scale" : "3x"
     }
   ],
   "info" : {

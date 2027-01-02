@@ -91,7 +91,8 @@ private fun LoadingContent(playIntro: Boolean, onIntroFinished: () -> Unit) {
     val wordmarkHeight = 49.dp
     val indicatorSize = NuvioTokens.Space.s40
     val indicatorState = remember { MutableTransitionState(false) }
-    indicatorState.targetState = !playIntro
+    val launchArtworkHeight = if (initialLaunch && isIos) 112.dp else wordmarkHeight
+    indicatorState.targetState = !playIntro || isIos
     Box(
         modifier = Modifier.fillMaxSize().then(
             if (initialLaunch) Modifier.background(MaterialTheme.nuvio.colors.background) else Modifier,
@@ -107,7 +108,7 @@ private fun LoadingContent(playIntro: Boolean, onIntroFinished: () -> Unit) {
         }
         AnimatedVisibility(
             visibleState = indicatorState,
-            modifier = Modifier.offset(y = (wordmarkHeight + indicatorSize) / 2 + MaterialTheme.nuvio.spacing.sectionGap),
+            modifier = Modifier.offset(y = (launchArtworkHeight + indicatorSize) / 2 + MaterialTheme.nuvio.spacing.sectionGap),
             enter = fadeIn(
                 tween(
                     durationMillis = NuvioTokens.Motion.sheetEnterMillis,
