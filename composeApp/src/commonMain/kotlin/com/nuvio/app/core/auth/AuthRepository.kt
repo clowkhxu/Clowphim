@@ -105,14 +105,7 @@ object AuthRepository {
                 _error.value = getString(Res.string.auth_notice_signed_out)
             }
             SupabaseProvider.client.auth.sessionStatus.collect { status ->
-                if (workerSession != null) {
-                    if (status is SessionStatus.Authenticated) {
-                        AuthStorage.clearWorkerSession()
-                        workerSession = null
-                    } else {
-                        return@collect
-                    }
-                }
+                if (workerSession != null) return@collect
                 if (AuthStorage.loadAnonymousUserId() != null) return@collect
                 when (status) {
                     is SessionStatus.Authenticated -> {
@@ -179,7 +172,7 @@ object AuthRepository {
         )
     }
 
-    suspend fun signUpWithEmail(
+    internal suspend fun signUpWithEmail(
         email: String,
         password: String,
         fullName: String,
@@ -195,7 +188,7 @@ object AuthRepository {
         }.map { it.profiles }
     }
 
-    suspend fun sendRegistrationOtp(email: String): Result<WorkerOtpResult> {
+    internal suspend fun sendRegistrationOtp(email: String): Result<WorkerOtpResult> {
         if (!isAllowedRegistrationEmail(email)) {
             val error = WorkerAuthException(400, getString(Res.string.compose_auth_email_provider_not_allowed))
             _error.value = error.message
